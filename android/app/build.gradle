@@ -83,7 +83,7 @@ android {
         applicationId "app.subwallet.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 534
+        versionCode 535
         versionName "1.2.45"
         missingDimensionStrategy 'react-native-camera', 'general'
     }
@@ -162,6 +162,10 @@ dependencies {
 
   // Fix duplicate Kotlin JDK 7 & JDK 8
   implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.0')
+
+  // Fallback static server for the web runner, for devices where lighttpd will not start
+  // (see nativeModules/RCTLocalWebServer.java).
+  implementation 'org.nanohttpd:nanohttpd:2.3.1'
 
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")

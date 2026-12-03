@@ -6,7 +6,6 @@ import { APIItemState, CurrencyJson } from '@subwallet/extension-base/background
 import {
   _getAssetDecimals,
   _getAssetOriginChain,
-  _getAssetPriceId,
   _getAssetSymbol,
   _getChainName,
   _getMultiChainAssetPriceId,
@@ -21,6 +20,7 @@ import { TokenBalanceItemType } from 'types/balance';
 import { AssetRegistryStore, BalanceStore, ChainStore, PriceStore } from 'stores/types';
 import { useEffect, useMemo, useState } from 'react';
 import { getAssetDisplayName } from 'utils/chainAndAsset';
+import { getAlphaPriceId, getAssetPriceId } from 'utils/bittensor';
 
 const BN_0 = new BigN(0);
 const BN_10 = new BigN(10);
@@ -186,7 +186,7 @@ function getAccountBalance(
 
         tokenGroupBalance.total.value = tokenGroupBalance.total.value.plus(tokenBalance.total.value);
       }
-      const priceId = _getAssetPriceId(chainAsset);
+      const priceId = getAssetPriceId(chainAsset);
 
       // convert token value to real life currency value
       if (priceId && !tokenBalance.isTestnet) {
@@ -264,9 +264,10 @@ function getAccountBalance(
       return;
     }
 
+    // A group of alpha copies (xSN on Subtensor-EVM and Base) has no price id of its own: it takes its subnet's
     const tokenGroupPriceId = multiChainAsset
-      ? _getMultiChainAssetPriceId(multiChainAsset)
-      : _getAssetPriceId(assetRegistryMap[tokenGroupKey]);
+      ? _getMultiChainAssetPriceId(multiChainAsset) || getAlphaPriceId(assetRegistryMap[tokenGroupMap[tokenGroupKey][0]])
+      : getAssetPriceId(assetRegistryMap[tokenGroupKey]);
 
     // make sure priceId exists and token group has monetary value
     // todo: check if multiChainAsset has monetary value too (after Nampc updates the background)

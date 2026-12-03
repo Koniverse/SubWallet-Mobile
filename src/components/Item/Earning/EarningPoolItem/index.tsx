@@ -1,3 +1,4 @@
+import { _STAKING_CHAIN_GROUP } from '@subwallet/extension-base/services/earning-service/constants';
 import { calculateReward } from '@subwallet/extension-base/services/earning-service/utils';
 import { YieldPoolInfo, YieldPoolType } from '@subwallet/extension-base/types';
 import BigN from 'bignumber.js';
@@ -16,6 +17,8 @@ import { BN_TEN } from 'utils/number';
 import { _ChainInfo } from '@subwallet/chain-list/types';
 import { CurrencyJson } from '@subwallet/extension-base/background/KoniTypes';
 import { useCreateGetSubnetStakingTokenName } from 'hooks/earning';
+import { getAssetPriceId } from 'utils/bittensor';
+import i18n from 'utils/i18n/i18n';
 
 interface Props {
   poolInfo: YieldPoolInfo;
@@ -30,6 +33,7 @@ const EarningPoolItem = (props: Props) => {
   const { inputAsset, logo, shortName } = metadata;
   const totalApy = poolInfo?.statistic?.totalApy;
   const totalApr = poolInfo?.statistic?.totalApr;
+  const upToApr = poolInfo?.statistic?.upToApr;
   const tvl = poolInfo?.statistic?.tvl;
   const getSubnetStakingTokenName = useCreateGetSubnetStakingTokenName();
 
@@ -55,7 +59,7 @@ const EarningPoolItem = (props: Props) => {
 
   const total = useMemo((): string => {
     if (tvl && asset) {
-      const priceId = asset.priceId;
+      const priceId = getAssetPriceId(asset);
       if (!priceId) {
         return '0';
       }
@@ -75,7 +79,20 @@ const EarningPoolItem = (props: Props) => {
   const subnetToken = useMemo(() => {
     return getSubnetStakingTokenName(poolInfo.chain, poolInfo.metadata.subnetData?.netuid || 0);
   }, [getSubnetStakingTokenName, poolInfo.chain, poolInfo.metadata.subnetData?.netuid]);
-  const isBittensor = useMemo(() => poolInfo.chain === 'bittensor', [poolInfo.chain]);
+  const isBittensor = useMemo(() => _STAKING_CHAIN_GROUP.bittensor.includes(poolInfo.chain), [poolInfo.chain]);
+  const rewardLabelStyle = useMemo(
+    () => ({
+      ...FontMedium,
+      fontSize: theme.fontSizeSM,
+      lineHeight: theme.lineHeightSM * theme.fontSizeSM,
+      color: theme.colorTextLight4,
+    }),
+    [theme],
+  );
+  const rewardValueTextStyle = useMemo(
+    () => ({ ...FontSemiBold, lineHeight: theme.fontSizeHeading5 * theme.lineHeightHeading5 }),
+    [theme],
+  );
 
   return (
     <TouchableOpacity style={styleSheet.wrapper} activeOpacity={0.5} onPress={() => onStakeMore(slug)}>
@@ -92,25 +109,36 @@ const EarningPoolItem = (props: Props) => {
               </Text>
             </Text>
 
-            {apy && (
+            {isBittensor ? (
+              // "Up to X%": the best validator holding ≥ 1% of the stake, on a subnet in its alpha. A measured 0
+              // reads "0%", never "Up to 0%"; "—" only without a figure
               <View style={styleSheet.dataRow}>
-                <Typography.Text
-                  style={{
-                    ...FontMedium,
-                    fontSize: theme.fontSizeSM,
-                    lineHeight: theme.lineHeightSM * theme.fontSizeSM,
-                    color: theme.colorTextLight4,
-                  }}>
-                  {`${isSubnetStaking ? 'Emission' : isBittensor ? 'Max APY' : 'Rewards'}: `}
-                </Typography.Text>
-                <Number
-                  value={apy}
-                  decimal={0}
-                  suffix={'%'}
-                  size={theme.fontSizeHeading5}
-                  textStyle={{ ...FontSemiBold, lineHeight: theme.fontSizeHeading5 * theme.lineHeightHeading5 }}
-                />
+                {!!upToApr && <Typography.Text style={rewardLabelStyle}>{`${i18n.bittensor.upTo} `}</Typography.Text>}
+                {upToApr === undefined ? (
+                  <Typography.Text style={[rewardValueTextStyle, { color: theme.colorTextLight1 }]}>{'—'}</Typography.Text>
+                ) : (
+                  <Number
+                    value={upToApr}
+                    decimal={0}
+                    suffix={'%'}
+                    size={theme.fontSizeHeading5}
+                    textStyle={rewardValueTextStyle}
+                  />
+                )}
               </View>
+            ) : (
+              !!apy && (
+                <View style={styleSheet.dataRow}>
+                  <Typography.Text style={rewardLabelStyle}>{'Rewards: '}</Typography.Text>
+                  <Number
+                    value={apy}
+                    decimal={0}
+                    suffix={'%'}
+                    size={theme.fontSizeHeading5}
+                    textStyle={rewardValueTextStyle}
+                  />
+                </View>
+              )
             )}
           </View>
           <View style={styleSheet.containerRow}>

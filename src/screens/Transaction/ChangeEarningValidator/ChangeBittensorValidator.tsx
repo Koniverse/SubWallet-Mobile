@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   NominationInfo,
+  StakingTxErrorType,
   SubmitBittensorChangeValidatorStaking,
   ValidatorInfo,
   YieldPoolType,
@@ -41,6 +42,7 @@ import { InputAmount } from 'components/Input/InputAmount';
 import { TransactionDone } from 'screens/Transaction/TransactionDone';
 import { TransactionLayout } from 'screens/Transaction/parts/TransactionLayout';
 import { BUTTON_ACTIVE_OPACITY } from 'constants/index';
+import { DEFAULT_MIN_TRANSFER, roundUpMinimum } from 'utils/bittensor';
 
 interface Props {
   chain: string;
@@ -230,7 +232,9 @@ export const ChangeBittensorValidator = ({
     );
   }, [bondedValue, decimals, hideAll, show, symbol]);
 
-  const { earningRate, stakingFee } = useTaoStakingFee(
+  // Only the alpha → TAO rate is used: a move between validators on one subnet swaps nothing and charges no
+  // staking fee (`transfer_stake_within_subnet`), whatever an unstake of the same amount would cost
+  const { earningRate } = useTaoStakingFee(
     poolInfo,
     value || bondedValue,
     decimals,
@@ -238,6 +242,19 @@ export const ChangeBittensorValidator = ({
     ExtrinsicType.STAKING_UNBOND,
     setFeeLoading,
   );
+
+  // What the chain checks on a move within the subnet: worth `InitialMinTransfer` at spot; root is 1:1.
+  // Rounded up, so the amount shown is always enough
+  const minimumToMove = useMemo(() => {
+    if (poolInfo.type !== YieldPoolType.SUBNET_STAKING) {
+      return new BigN(DEFAULT_MIN_TRANSFER);
+    }
+
+    return earningRate > 0 ? roundUpMinimum(new BigN(DEFAULT_MIN_TRANSFER).div(earningRate), decimals) : undefined;
+  }, [decimals, earningRate, poolInfo.type]);
+
+  // Every digit `roundUpMinimum` keeps: the default format keeps 2 below 1, which would show less than the minimum
+  const minimumToMoveMetadata = useMemo(() => ({ minNumberFormat: 3, maxNumberFormat: decimals || 6 }), [decimals]);
 
   const onPressSubmit = () => {
     if (isShowAmountChange && new BigN(value).gt(bondedValue)) {
@@ -264,7 +281,6 @@ export const ChangeBittensorValidator = ({
         subnetData: {
           netuid,
           slippage: 0,
-          stakingFee,
         },
       }),
     };
@@ -280,7 +296,8 @@ export const ChangeBittensorValidator = ({
       changeEarningValidator(submitData)
         .then(onSuccess)
         .catch((error: TransactionError) => {
-          if (error.message.includes('remaining')) {
+          // What would stay on the current validator is under the nominator minimum: offer to move it all
+          if ((error as { data?: { errorType?: string } }).data?.errorType === StakingTxErrorType.REMAINING_AMOUNT_TOO_LOW) {
             confirmModal.setConfirmModal({
               visible: true,
               title: i18n.warningTitle.payAttention,
@@ -437,26 +454,25 @@ export const ChangeBittensorValidator = ({
                     )}
                   />
 
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: theme.paddingXS }}>
-                    <Typography.Text style={{ color: theme.colorTextTertiary }}>
-                      {'Minimum active stake'}
-                    </Typography.Text>
-                    {/* The rate is refetched while typing; show it here rather than on the submit
-                        button, which used to flash a spinner on every character. */}
-                    {feeLoading ? (
-                      <ActivityIndicator size={20} />
-                    ) : (
-                      <Number
-                        decimal={decimals}
-                        value={
-                          earningRate > 0
-                            ? BigN(poolInfo.statistic?.earningThreshold.join || 0).div(earningRate)
-                            : BigN(poolInfo.statistic?.earningThreshold.join || 0)
-                        }
-                        suffix={earningRate > 0 ? symbol : bondedAsset?.symbol}
-                      />
-                    )}
-                  </View>
+                  {(feeLoading || minimumToMove) && (
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: theme.paddingXS }}>
+                      <Typography.Text style={{ color: theme.colorTextTertiary }}>
+                        {i18n.bittensor.minimumToMove}
+                      </Typography.Text>
+                      {/* The rate is refetched while typing; show it here rather than on the submit
+                          button, which used to flash a spinner on every character. */}
+                      {feeLoading || !minimumToMove ? (
+                        <ActivityIndicator size={20} />
+                      ) : (
+                        <Number
+                          decimal={decimals}
+                          metadata={minimumToMoveMetadata}
+                          value={minimumToMove}
+                          suffix={symbol}
+                        />
+                      )}
+                    </View>
+                  )}
                 </>
               )}
             </View>

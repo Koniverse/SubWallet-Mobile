@@ -9,6 +9,7 @@ import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import app.subwallet.mobile.nativeModules.RCTAppInstallerPackage
 import app.subwallet.mobile.nativeModules.LegacySensitiveInfoMigrationPackage
 import app.subwallet.mobile.nativeModules.RCTMinimizerPackage
+import app.subwallet.mobile.nativeModules.RCTLocalWebServerPackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -22,6 +23,7 @@ class MainApplication : Application(), ReactApplication {
           add(RCTMinimizerPackage())
           add(RCTAppInstallerPackage())
           add(LegacySensitiveInfoMigrationPackage())
+          add(RCTLocalWebServerPackage())
         },
     )
   }

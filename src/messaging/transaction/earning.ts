@@ -24,6 +24,7 @@ import {
   SubmitChangeValidatorStaking,
 } from '@subwallet/extension-base/types';
 import { sendMessage } from '..';
+import { RequestSubnetApr } from 'types/bittensor';
 
 export async function fetchPoolTarget(request: RequestGetYieldPoolTargets) {
   return sendMessage('pri(yield.getTargets)', request);
@@ -79,6 +80,10 @@ export async function yieldSubmitRedeem(data: RequestYieldFastWithdrawal) {
 
 export async function getEarningImpact(data: RequestEarningImpact) {
   return sendMessage('pri(yield.getEarningImpact)', data);
+}
+
+export async function getSubnetApr(data: RequestSubnetApr) {
+  return sendMessage('pri(yield.getSubnetApr)', data);
 }
 
 export async function changeEarningValidator (data: SubmitChangeValidatorStaking) {

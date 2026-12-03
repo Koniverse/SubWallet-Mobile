@@ -110,6 +110,7 @@ import { SlippageModal } from 'components/Modal/Swap/SlippageModal';
 import { useTaoStakingFee } from 'hooks/earning/useTaoStakingFee';
 import useCoreCreateReformatAddress from 'hooks/common/useCoreCreateReformatAddress';
 import { delayActionAfterDismissKeyboard } from 'utils/common/keyboard';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface StakeFormValues extends TransactionFormValues {
   slug: string;
@@ -321,7 +322,7 @@ const EarnTransaction: React.FC<EarningProps> = (props: EarningProps) => {
   );
 
   const assetDecimals = inputAsset ? _getAssetDecimals(inputAsset) : 0;
-  const priceValue = inputAsset && inputAsset.priceId ? priceMap[inputAsset.priceId] : 0;
+  const priceValue = priceMap[getAssetPriceId(inputAsset)] || 0;
   const convertValue = currentAmount ? parseFloat(currentAmount) / 10 ** assetDecimals : 0;
   const transformAmount = convertValue * priceValue;
 
@@ -333,7 +334,7 @@ const EarnTransaction: React.FC<EarningProps> = (props: EarningProps) => {
         if (fee.slug !== '') {
           const asset = chainAsset[fee.slug];
           const feeDecimals = _getAssetDecimals(asset);
-          const _priceValue = asset.priceId ? priceMap[asset.priceId] ?? 0 : 0;
+          const _priceValue = priceMap[getAssetPriceId(asset)] ?? 0;
           const feeNumb = _priceValue * (fee.amount ? parseFloat(fee.amount) / 10 ** feeDecimals : 0);
 
           _totalFee += feeNumb;
@@ -570,7 +571,7 @@ const EarnTransaction: React.FC<EarningProps> = (props: EarningProps) => {
     [hideAll, onDone, onError, onHandleOneSignConfirmation, show],
   );
 
-  const { earningRate, earningSlippage, stakingFee } = useTaoStakingFee(
+  const { earningRate, earningSlippage, expectedOut, stakingFee } = useTaoStakingFee(
     poolInfo,
     currentAmount,
     assetDecimals,
@@ -663,7 +664,8 @@ const EarnTransaction: React.FC<EarningProps> = (props: EarningProps) => {
               label={'Expected alpha amount'}
               loading={feeLoading}
               suffix={poolInfo.metadata?.subnetData?.subnetSymbol || ''}
-              value={BigN(currentAmount).multipliedBy(1 / earningRate)}
+              // The chain's simulation, fee and price impact taken off; the amount at spot when it has none
+              value={expectedOut ?? BigN(currentAmount).multipliedBy(1 / earningRate)}
             />
 
             <MetaInfo.Default label={'Conversion rate'} loading={feeLoading}>
@@ -720,6 +722,7 @@ const EarnTransaction: React.FC<EarningProps> = (props: EarningProps) => {
     assetDecimals,
     currentAmount,
     earningRate,
+    expectedOut,
     feeLoading,
     inputAsset.symbol,
     isDisabledSubnetContent,

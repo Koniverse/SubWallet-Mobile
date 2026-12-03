@@ -11,6 +11,7 @@ import { BN_ZERO, BN_TEN } from 'utils/chainBalances';
 import BigN from 'bignumber.js';
 import { _getAssetDecimals, _getAssetSymbol } from '@subwallet/extension-base/services/chain-service/utils';
 import { FontSemiBold } from 'styles/sharedStyles';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface Props {
   isRecommend?: boolean;
@@ -39,8 +40,8 @@ export const SwapQuotesItem = ({ isRecommend, quote, selected, onSelect }: Props
       const asset = assetRegistryMap[feeItem.tokenSlug];
 
       if (asset) {
-        const { decimals, priceId } = asset;
-        const price = priceMap[priceId || ''] || 0;
+        const { decimals } = asset;
+        const price = priceMap[getAssetPriceId(asset)] || 0;
 
         totalBalance = totalBalance.plus(new BigN(feeItem.amount).div(BN_TEN.pow(decimals || 0)).multipliedBy(price));
       }

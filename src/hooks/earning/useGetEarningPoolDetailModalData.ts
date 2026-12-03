@@ -107,23 +107,35 @@ const useGetEarningPoolDetailModalData = (earningStaticData: StaticDataProps[], 
 
           if (_STAKING_CHAIN_GROUP.bittensor.includes(poolInfo.chain)) {
             const earningData = earningStaticData.find(item => item.slug === 'SUBNET_STAKING')?.instructions || [];
+            const isSubnet = poolInfo.type === YieldPoolType.SUBNET_STAKING;
+            // A subnet's epoch, from its `tempo`: in minutes under 2 hours (72 on most subnets), else in hours.
+            // Root has no epoch payout (eraTime 0): its rewards wait with the validators for a claim
+            const epochTime =
+              isSubnet && paidOut
+                ? paidOut < 2
+                  ? `${Math.round(paidOut * 60)} minutes`
+                  : `${Number(paidOut.toFixed(1))} hours`
+                : '';
+            // The remote static text still says rewards are paid out and compounded on root too; only the runner's
+            // own data tells root from a subnet, so the rewards item is written here
+            const rewardsDescription = isSubnet
+              ? `Your rewards are paid every epoch${
+                  epochTime ? ` — every ${epochTime} on this subnet —` : ''
+                } and automatically added to your stake`
+              : 'Your rewards build up with your validators until you claim them. A claim restakes them as TAO on root';
+
             return earningData.map(item => {
               const _item: BoxProps = { ...item, icon: item.icon };
+
+              if (item.icon === 'Wallet') {
+                _item.description = rewardsDescription;
+              }
 
               replaceEarningValue(_item, '{validatorNumber}', maxCandidatePerFarmer.toString());
               replaceEarningValue(_item, '{validatorType}', label);
               replaceEarningValue(_item, '{periodNumb}', unBondedTime);
               replaceEarningValue(_item, '{maintainBalance}', maintainBalance);
               replaceEarningValue(_item, '{maintainSymbol}', maintainSymbol);
-
-              if (paidOut !== undefined) {
-                replaceEarningValue(_item, '{paidOut}', paidOut >= 1 ? paidOut.toString() : (paidOut * 60).toString());
-                replaceEarningValue(
-                  _item,
-                  '{paidOutTimeUnit}',
-                  paidOut > 1 ? 'hours' : paidOut === 1 ? 'hour' : 'minutes',
-                );
-              }
 
               return _item;
             });

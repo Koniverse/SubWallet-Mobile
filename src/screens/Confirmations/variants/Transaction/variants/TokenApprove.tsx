@@ -12,13 +12,13 @@ import i18n from 'utils/i18n/i18n';
 import useGetNativeTokenBasicInfo from 'hooks/useGetNativeTokenBasicInfo';
 import { useSelector } from 'react-redux';
 import { RootState } from 'stores/index';
-import { _getAssetPriceId } from '@subwallet/extension-base/services/chain-service/utils';
 import { BN_TEN } from '@subwallet/extension-base/utils';
 import { Number as SwNumber } from 'components/design-system-ui';
 import { useSubWalletTheme } from 'hooks/useSubWalletTheme';
 import BigN from 'bignumber.js';
 import { StyleSheet, View } from 'react-native';
 import { ThemeTypes } from 'styles/themes';
+import { getAssetPriceId } from 'utils/bittensor';
 
 type Props = BaseTransactionConfirmationProps;
 
@@ -41,7 +41,7 @@ const TokenApproveConfirmation: React.FC<Props> = (props: Props) => {
     }
 
     const nativeTokenInfo = assetRegistryMap[`${transaction.chain}-NATIVE-${symbol}`];
-    const tokenPrice = priceMap[_getAssetPriceId(nativeTokenInfo)] || 0;
+    const tokenPrice = priceMap[getAssetPriceId(nativeTokenInfo)] || 0;
 
     return new BigN(transaction.estimateFee.value)
       .multipliedBy(tokenPrice)
