@@ -1328,11 +1328,20 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
         .catch(e => {
           console.error('Error in subscribeMaxTransfer:', e);
 
+          // A request that has since been replaced says nothing about the current inputs.
+          if (cancel) {
+            return;
+          }
+
           setTransferInfo(undefined);
           validate();
         })
         .finally(() => {
-          setIsFetchingInfo(false);
+          // Same here: clearing the flag for a replaced request would mark the fee info as loaded
+          // while the current one is still pending, and let submit through with the old fee.
+          if (!cancel) {
+            setIsFetchingInfo(false);
+          }
         });
     }
 
