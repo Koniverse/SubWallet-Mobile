@@ -6,6 +6,7 @@ import { DEV_WEB_RUNNER_URL } from 'constants/localStorage';
 import { FontMedium, FontSemiBold } from 'styles/sharedStyles';
 import { ColorMap } from 'styles/color';
 import { devMode, mmkvStore } from 'utils/storage';
+import { resetStaticServerPreference } from 'providers/WebRunnerProvider/WebRunnerHandler';
 
 /**
  * Replaces the plain spinner once the app has stayed not-ready for far too long.
@@ -14,8 +15,8 @@ import { devMode, mmkvStore } from 'utils/storage';
  * that never starts - a custom `__development_web_runner_url__` that stopped answering, Dev Mode
  * stored by a build that ships no DevModeWeb.bundle - used to leave the user on the splash forever,
  * with the Web View Debugger that could undo either setting unreachable behind it. This panel is
- * that missing way out, and it clears only those two debug settings: no accounts, no keyring, no
- * app data. Strings are hardcoded English like the Outdated Webview panel in App.tsx, the other
+ * that missing way out, and it clears only those two debug settings and the remembered choice of
+ * static server: no accounts, no keyring, no app data. Strings are hardcoded English like the Outdated Webview panel in App.tsx, the other
  * last-resort screen that can show up before i18n is usable.
  */
 export function StartupRecovery() {
@@ -28,6 +29,9 @@ export function StartupRecovery() {
     setResetting(true);
     mmkvStore.remove(DEV_WEB_RUNNER_URL);
     devMode(false);
+    // And which static server to use: a remembered switch to the fallback is not to be trusted
+    // when the app is stuck anyway.
+    resetStaticServerPreference();
 
     // Repair in place first. RNRestart is only a JS-context reload on iOS, inside the same
     // process - which is exactly what leaves a stale native static server behind, so pressing a

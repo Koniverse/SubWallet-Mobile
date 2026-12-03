@@ -19,7 +19,9 @@ import { listenMessage, restartAllHandlers } from 'messaging/base';
 import { Message } from '@subwallet/extension-base/types';
 import { notifyUnstable } from 'providers/WebRunnerProvider/nofifyUnstable';
 import { copyAndroidWebBundle } from 'providers/WebRunnerProvider/androidWebBundle';
+import { localWebServer } from 'providers/WebRunnerProvider/localWebServer';
 import { WEBVIEW_ANDROID_SYSTEM_MIN_VERSION } from 'constants/index';
+import { getBuildNumber, getVersion } from 'react-native-device-info';
 export interface WebRunnerGlobalState {
   uri?: string;
   injectScript: string;
@@ -56,6 +58,13 @@ const isDevMode = getDevMode();
 let server: StaticServer | null = null;
 let started = false;
 let serverReadyPromise: Promise<boolean> | null = null;
+// Bumped by every teardown for a restart. A start loop that began before it is stale: it leaves the
+// shared state alone and stops whatever it brought up itself. Without this, a loop that was mid-start
+// when the restart came could stop the new loop's server, or mark it down, behind its back.
+let serverGeneration = 0;
+// The last server operation, a start loop or a teardown. The next one waits for it, so two of them
+// never interleave their native calls.
+let serverOperationTail: Promise<unknown> = Promise.resolve();
 // Module scope like the rest of the runner's state, and for the same reason: the thing being
 // repaired is the one native server of this process, so a repair is global, not per instance.
 let isRecovering = false;
@@ -71,6 +80,183 @@ export const markLongBackgroundRepair = () => {
 const SERVER_ORIGIN = `http://localhost:${WEB_SERVER_PORT}`;
 const SERVER_START_MAX_ATTEMPTS = 6;
 const LOAD_FAILURE_MAX_RECOVERIES = 5;
+const SERVER_START_TIMEOUT = 15000;
+const SERVER_START_TIMED_OUT = new Error(`lighttpd did not start within ${SERVER_START_TIMEOUT}ms`);
+const SERVER_START_SUPERSEDED = new Error('Server start superseded by a restart');
+// How long a server operation waits for the one before it: enough for a stale loop to reach its next
+// check (a lighttpd start at most) and for the teardown after it. Bounded all the same, because where
+// there is no fallback (iOS) lighttpd's start() has no deadline and may never settle.
+const SERVER_OPERATION_WAIT = 2 * SERVER_START_TIMEOUT;
+// How long a fallback that could not bind waits for a late lighttpd to finish coming up.
+const LATE_LIGHTTPD_GRACE = SERVER_START_TIMEOUT;
+const LIGHTTPD_CONFLICT_CODE = 'RN_STATIC_SERVER:ANOTHER_INSTANCE_IS_ACTIVE';
+// lighttpd failures are counted per build, not per version: versionName stays the same across
+// builds here, and a later build may have fixed whatever broke it.
+const BUILD_ID = `${getVersion()}(${getBuildNumber()})`;
+const LIGHTTPD_FAILURES_KEY = 'web-runner-lighttpd-failures';
+// How many launches of one build in a row lighttpd must fail on before it is skipped. One is not
+// enough: a single slow cold start (the first launch after the bundle copy, say) can miss the
+// deadline on a device where lighttpd works fine.
+const LIGHTTPD_FAILED_LAUNCHES_TO_SKIP = 2;
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/** Waits for `promise`, but no longer than `ms`. Never rejects. */
+const waitAtMost = async (promise: Promise<unknown>, ms: number) => {
+  let timeout: NodeJS.Timeout | undefined;
+
+  try {
+    await Promise.race([
+      promise.catch(() => undefined),
+      new Promise(resolve => {
+        timeout = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    timeout && clearTimeout(timeout);
+  }
+};
+
+const enqueueServerOperation = <T>(operation: () => Promise<T>): Promise<T> => {
+  const result = waitAtMost(serverOperationTail, SERVER_OPERATION_WAIT).then(operation);
+
+  serverOperationTail = result.catch(() => undefined);
+
+  return result;
+};
+
+const readLighttpdFailedLaunches = (): number => {
+  try {
+    const stored = JSON.parse(mmkvStore.getString(LIGHTTPD_FAILURES_KEY) ?? 'null') as {
+      build?: string;
+      launches?: number;
+    } | null;
+
+    return stored?.build === BUILD_ID && typeof stored.launches === 'number' ? stored.launches : 0;
+  } catch {
+    return 0;
+  }
+};
+
+// Some devices cannot run lighttpd at all, and the runner then never loads. Where the Java fallback
+// exists (Android), it takes over the same port: same origin, so the runner keeps its storage. Once
+// it has had to take over in this process it stays the server here. A later launch skips lighttpd
+// only after it has failed on LIGHTTPD_FAILED_LAUNCHES_TO_SKIP launches of this build in a row.
+let preferFallbackServer = !!localWebServer && readLighttpdFailedLaunches() >= LIGHTTPD_FAILED_LAUNCHES_TO_SKIP;
+let isFallbackServerActive = false;
+let hasCountedLighttpdFailure = false;
+
+const countLighttpdFailure = () => {
+  if (!localWebServer || hasCountedLighttpdFailure) {
+    return;
+  }
+
+  hasCountedLighttpdFailure = true;
+  mmkvStore.set(
+    LIGHTTPD_FAILURES_KEY,
+    JSON.stringify({ build: BUILD_ID, launches: readLighttpdFailedLaunches() + 1 }),
+  );
+};
+
+/** lighttpd works on this device after all: forget its failures, here and for the next launch. */
+const clearLighttpdFailures = () => {
+  preferFallbackServer = false;
+  mmkvStore.remove(LIGHTTPD_FAILURES_KEY);
+};
+
+/** For StartupRecovery: the next launch tries lighttpd again, whatever happened before. */
+export const resetStaticServerPreference = () => {
+  mmkvStore.remove(LIGHTTPD_FAILURES_KEY);
+};
+
+interface LateLighttpd {
+  instance: StaticServer;
+  start: Promise<unknown>;
+}
+
+// A lighttpd whose start() missed the deadline. Until it reports back it holds the native module's
+// semaphore, so no other lighttpd may be started meanwhile. It can also still come up, holding the
+// very port the fallback needs. When it does, it is adopted rather than fought: dropping it used to
+// leave it serving the port while every fallback bind failed and the app sat on the splash.
+let lateLighttpd: LateLighttpd | null = null;
+
+const isServerUp = () => started && (!!server || isFallbackServerActive);
+
+/** Can a lighttpd start() be issued without blocking the native modules thread on its semaphore? */
+const canStartLighttpd = () => !lateLighttpd;
+
+/** Make the late lighttpd the server, if it has come up. The caller checks its generation first. */
+const tryAdoptLateLighttpd = () => {
+  const late = lateLighttpd;
+
+  if (!late || late.instance.state !== STATES.ACTIVE) {
+    return false;
+  }
+
+  lateLighttpd = null;
+  server = late.instance;
+  started = true;
+  isFallbackServerActive = false;
+  // It did start, only slowly: not a device lighttpd cannot run on.
+  clearLighttpdFailures();
+  console.warn('### WebRunner adopted a lighttpd that came up after its deadline');
+
+  return true;
+};
+
+// lighttpd reports a server that is still registered in more than one way: iOS and Android's server
+// thread say 'Another Server instance is active', Android's module 'another server instance (#N) is
+// active.' under its own code. Missing one counted a conflict as a broken device.
+const isServerConflict = (e: unknown) => {
+  const error = e as { code?: string; message?: string } | undefined;
+
+  return error?.code === LIGHTTPD_CONFLICT_CODE || /another server instance/i.test(error?.message ?? '');
+};
+
+/**
+ * lighttpd's start() settles only once its native thread reports back. One that never does keeps
+ * the native module's semaphore, so the next start() would block the native modules thread - and
+ * every module on it, the fallback included. Hence a deadline, and no further lighttpd attempt while
+ * the late one is pending. Only where there is a fallback to go to: elsewhere waiting stays the
+ * better bet.
+ */
+const startLighttpd = async (instance: StaticServer) => {
+  const start = instance.start();
+
+  if (!localWebServer) {
+    await start;
+
+    return;
+  }
+
+  let timeout: NodeJS.Timeout | undefined;
+
+  try {
+    await Promise.race([
+      start,
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(SERVER_START_TIMED_OUT), SERVER_START_TIMEOUT);
+      }),
+    ]);
+  } catch (e) {
+    if (e === SERVER_START_TIMED_OUT) {
+      const late: LateLighttpd = { instance, start };
+
+      lateLighttpd = late;
+      // Reporting back frees the native semaphore. A crash leaves nothing to adopt, so forget it;
+      // a launch leaves it ACTIVE for tryAdoptLateLighttpd.
+      start.catch(() => {
+        if (lateLighttpd === late) {
+          lateLighttpd = null;
+        }
+      });
+    }
+
+    throw e;
+  } finally {
+    timeout && clearTimeout(timeout);
+  }
+};
 
 /**
  * Does anything actually answer on the runner's port?
@@ -117,15 +303,36 @@ const safeStopServer = async (instance: StaticServer | null, timeoutMs = 5000) =
  * so without this the new context boots on top of a still-registered lighttpd: its start() fails
  * with 'Another Server instance is active' while this context's teardown shuts that very server
  * down, and the app is left pointing at a dead origin with `started` latched true.
+ *
+ * The bookkeeping is reset right away; the native teardown is queued behind any start loop still
+ * running, which notices the new generation and cleans up after itself first.
  */
-export const stopStaticServerForRestart = async (timeoutMs = 5000) => {
+export const stopStaticServerForRestart = (timeoutMs = 5000) => {
   const current = server;
+  const wasFallbackServerActive = isFallbackServerActive;
 
+  serverGeneration += 1;
   server = null;
   started = false;
   serverReadyPromise = null;
+  isFallbackServerActive = false;
 
-  await safeStopServer(current, timeoutMs);
+  return enqueueServerOperation(async () => {
+    await safeStopServer(current, timeoutMs);
+
+    // A late lighttpd that came up but was never adopted is serving the port all the same. One
+    // still pending is left alone: stopping it would block on its semaphore.
+    const late = lateLighttpd;
+
+    if (late && late.instance.state === STATES.ACTIVE) {
+      lateLighttpd = null;
+      await safeStopServer(late.instance, timeoutMs);
+    }
+
+    if (wasFallbackServerActive) {
+      await localWebServer?.stop().catch(() => undefined);
+    }
+  });
 };
 
 /**
@@ -158,6 +365,9 @@ export class WebRunnerHandler {
   androidBundleReadyPromise: Promise<void> = Promise.resolve();
   activateRetryTimeout?: NodeJS.Timeout;
   activateAttempts = 0;
+  // Identifies the current active() call. A sleep() in between makes an earlier one's outcome
+  // irrelevant: it must neither mount the runner again nor schedule a retry behind the new one.
+  activationId = 0;
   readyWatchdog?: NodeJS.Timeout;
   recoveryAttempts = 0;
   loadFailureCount = 0;
@@ -227,17 +437,27 @@ export class WebRunnerHandler {
       return;
     }
 
+    const activation = ++this.activationId;
+
     this.status = 'activating';
     this.activateRetryTimeout && clearTimeout(this.activateRetryTimeout);
 
     this.serverReady()
       .then(() => {
+        if (activation !== this.activationId) {
+          return;
+        }
+
         this.activateAttempts = 0;
         this.dispatch && this.dispatch({ type: 'active' });
         this.status = 'active';
         this.startReadyWatchdog();
       })
       .catch(e => {
+        if (activation !== this.activationId) {
+          return;
+        }
+
         // Going back to 'inactive' is the whole point: the status used to stay at 'activating'
         // after a rejected serverReady(), and since active() only runs while 'inactive', nothing
         // could ever ask again - no WebView was mounted and the app sat on the spinner for good.
@@ -252,6 +472,7 @@ export class WebRunnerHandler {
   }
 
   sleep() {
+    this.activationId += 1;
     this.stopPing();
     this.clearReadyWatchdog();
     this.activateRetryTimeout && clearTimeout(this.activateRetryTimeout);
@@ -390,8 +611,8 @@ export class WebRunnerHandler {
     return false;
   }
 
-  async serverReady() {
-    if (started && server) {
+  async serverReady(): Promise<boolean> {
+    if (isServerUp()) {
       return true;
     }
 
@@ -399,22 +620,45 @@ export class WebRunnerHandler {
       return serverReadyPromise;
     }
 
-    serverReadyPromise = this.startServer();
+    const generation = serverGeneration;
+    const promise = enqueueServerOperation(() => this.startServer(generation));
+
+    serverReadyPromise = promise;
 
     try {
-      return await serverReadyPromise;
+      return await promise;
+    } catch (e) {
+      // Overtaken by a restart. The server this caller is waiting for is the one after it, so wait
+      // for that one instead of reporting a failure that is not one.
+      if (e === SERVER_START_SUPERSEDED) {
+        return this.serverReady();
+      }
+
+      throw e;
     } finally {
-      serverReadyPromise = null;
+      // Only our own: a restart may already have handed the slot to the next loop.
+      if (serverReadyPromise === promise) {
+        serverReadyPromise = null;
+      }
     }
   }
 
-  private async startServer() {
-    if (started && server) {
+  private async startServer(generation: number): Promise<boolean> {
+    const assertCurrent = () => {
+      if (generation !== serverGeneration) {
+        throw SERVER_START_SUPERSEDED;
+      }
+    };
+
+    assertCurrent();
+
+    if (isServerUp()) {
       return true;
     }
 
     if (Platform.OS === 'android') {
       await this.androidBundleReadyPromise;
+      assertCurrent();
     }
 
     const BUNDLE_PATH = isDevMode ? 'DevModeWeb.bundle' : 'Web.bundle';
@@ -424,30 +668,69 @@ export class WebRunnerHandler {
 
     for (let i = 0; i < 20; i++) {
       if (await RNFS.exists(`${fileDir}/index.html`)) break;
-      await new Promise(r => setTimeout(r, 300));
+      await sleep(300);
     }
 
+    assertCurrent();
+
     let lastError: unknown;
+    // Once the fallback has failed in this loop, lighttpd is worth trying again even where it is not
+    // preferred: a remembered preference for the fallback must never be what keeps the app stuck.
+    let hasFallbackFailed = false;
 
     for (let attempt = 1; attempt <= SERVER_START_MAX_ATTEMPTS; attempt++) {
-      await safeStopServer(server);
-
-      server = new StaticServer({ port: WEB_SERVER_PORT, fileDir });
-
-      try {
-        await server.start();
-        started = true;
-
+      // A lighttpd that missed its deadline may have come up since the last attempt.
+      if (tryAdoptLateLighttpd()) {
         return true;
-      } catch (e: any) {
-        lastError = e;
+      }
+
+      await safeStopServer(server);
+      assertCurrent();
+      server = null;
+      started = false;
+
+      if (canStartLighttpd() && (!localWebServer || !preferFallbackServer || hasFallbackFailed)) {
+        // Not published as `server` until it is up: a teardown must never find one mid-start.
+        const instance = new StaticServer({ port: WEB_SERVER_PORT, fileDir });
+        let error: unknown;
+
+        try {
+          await startLighttpd(instance);
+        } catch (e) {
+          error = e;
+        }
+
+        if (generation !== serverGeneration) {
+          // Overtaken by a restart while starting. Nobody else knows about this instance.
+          if (error === undefined) {
+            await safeStopServer(instance);
+          }
+
+          throw SERVER_START_SUPERSEDED;
+        }
+
+        if (error === undefined) {
+          server = instance;
+          started = true;
+          isFallbackServerActive = false;
+          clearLighttpdFailures();
+
+          return true;
+        }
+
+        lastError = error;
 
         // A server from a previous JS context is still registered natively. Only treat that as
         // success when it really answers - it used to be trusted blindly, and the old context's
         // teardown is racing to shut down that exact server, which left the app on a dead port
         // with no way back: serverReady() short-circuits on `started && server` forever.
-        if (e?.message?.includes('Another Server instance is active')) {
-          if (await isStaticServerReachable()) {
+        if (isServerConflict(error)) {
+          const isReachable = await isStaticServerReachable();
+
+          assertCurrent();
+
+          if (isReachable) {
+            server = instance;
             started = true;
 
             return true;
@@ -455,15 +738,62 @@ export class WebRunnerHandler {
 
           console.warn(`### WebRunner server conflict, survivor unreachable (attempt ${attempt})`);
         } else {
-          console.warn(`### WebRunner server start failed (attempt ${attempt})`, e);
+          console.warn(`### WebRunner server start failed (attempt ${attempt})`, error);
+          countLighttpdFailure();
+        }
+      }
+
+      if (localWebServer) {
+        let error: unknown;
+
+        try {
+          await localWebServer.start(WEB_SERVER_PORT, fileDir);
+        } catch (e) {
+          error = e;
         }
 
-        server = null;
-        started = false;
+        if (generation !== serverGeneration) {
+          // Overtaken by a restart. The teardown queued behind this loop has not run yet, so the
+          // fallback running now can only be the one this loop just started.
+          if (error === undefined) {
+            await localWebServer.stop().catch(() => undefined);
+          }
 
-        if (attempt < SERVER_START_MAX_ATTEMPTS) {
-          await new Promise(resolve => setTimeout(resolve, Math.min(4000, 500 * 2 ** (attempt - 1))));
+          throw SERVER_START_SUPERSEDED;
         }
+
+        if (error === undefined) {
+          isFallbackServerActive = true;
+          started = true;
+          // It works where lighttpd did not (or was not tried): keep it for this process.
+          preferFallbackServer = true;
+
+          if (lastError !== undefined) {
+            console.warn('### WebRunner serving the runner from the fallback server', lastError);
+          }
+
+          return true;
+        }
+
+        console.warn(`### WebRunner fallback server failed (attempt ${attempt})`, error);
+        lastError = error;
+        hasFallbackFailed = true;
+
+        // Most likely the port is held by the lighttpd that missed its deadline and is now
+        // finishing its start after all. Give it the time to, then take it over.
+        if (lateLighttpd) {
+          await waitAtMost(lateLighttpd.start, LATE_LIGHTTPD_GRACE);
+          assertCurrent();
+
+          if (tryAdoptLateLighttpd()) {
+            return true;
+          }
+        }
+      }
+
+      if (attempt < SERVER_START_MAX_ATTEMPTS) {
+        await sleep(Math.min(4000, 500 * 2 ** (attempt - 1)));
+        assertCurrent();
       }
     }
 
