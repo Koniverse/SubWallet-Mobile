@@ -4,9 +4,10 @@ import { useSubWalletTheme } from 'hooks/useSubWalletTheme';
 import { Number, Typography } from 'components/design-system-ui';
 import { useSelector } from 'react-redux';
 import { RootState } from 'stores/index';
-import { _getAssetDecimals, _getAssetPriceId } from '@subwallet/extension-base/services/chain-service/utils';
+import { _getAssetDecimals } from '@subwallet/extension-base/services/chain-service/utils';
 import { getBalanceValue, getConvertedBalanceValue } from 'hooks/screen/useAccountBalance';
 import { BN_ZERO } from 'utils/chainBalances';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface Props {
   value: string;
@@ -23,7 +24,7 @@ export const AmountValueConverter = ({ value, tokenSlug, style }: Props) => {
   const convertedValueBigN = (() => {
     try {
       const chainAsset = assetRegistryMap[tokenSlug];
-      const priceId = _getAssetPriceId(chainAsset);
+      const priceId = getAssetPriceId(chainAsset);
       const priceValue = priceMap[priceId] || 0;
       const decimals = _getAssetDecimals(chainAsset);
       const valueBigN = getBalanceValue(value, decimals);

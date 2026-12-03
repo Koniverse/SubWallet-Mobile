@@ -3,7 +3,6 @@ import { APIItemState, CurrencyJson } from '@subwallet/extension-base/background
 import {
   _getAssetDecimals,
   _getAssetOriginChain,
-  _getAssetPriceId,
   _getAssetSymbol,
   _getChainName,
   _isAssetValuable,
@@ -15,6 +14,7 @@ import { TokenBalanceItemType } from 'types/balance';
 import { AssetRegistryStore, BalanceStore, ChainStore, PriceStore } from 'stores/types';
 import { RootState } from 'stores/index';
 import { getAssetDisplayName } from 'utils/chainAndAsset';
+import { getAssetPriceId } from 'utils/bittensor';
 
 // todo: find a way to merge identical logic from useAccountBalance
 
@@ -126,7 +126,7 @@ function getTokenBalanceMap(
       tokenBalance.lockedDetails = balanceItem.lockedDetails;
     }
 
-    const priceId = _getAssetPriceId(chainAsset);
+    const priceId = getAssetPriceId(chainAsset);
 
     // convert token value to real life currency value
     if (priceId && !tokenBalance.isTestnet) {

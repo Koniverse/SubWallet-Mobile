@@ -182,6 +182,13 @@ const RewardInfoPart: React.FC<Props> = (props: Props) => {
         </>
       )}
 
+      {type === YieldPoolType.SUBNET_STAKING && (
+        // Nothing to claim on a subnet: the chain adds the validator's dividends to the stake every epoch
+        <View style={styles.withdrawButtonContainer}>
+          <Typography.Text style={{ color: theme.colorTextLight4 }}>{i18n.bittensor.subnetRewardsCompound}</Typography.Text>
+        </View>
+      )}
+
       {!!(rewardHistories && rewardHistories.length) && (
         <>
           <View style={styles.withdrawSeparator} />

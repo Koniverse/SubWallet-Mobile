@@ -7,10 +7,11 @@ import { SWModalRefProps } from 'components/design-system-ui/modal/ModalBaseV2';
 import { ChooseFeeItem } from 'components/Item/Swap/ChooseFeeItem';
 import { useSelector } from 'react-redux';
 import { RootState } from 'stores/index';
-import { _getAssetPriceId, _getAssetSymbol } from '@subwallet/extension-base/services/chain-service/utils';
+import { _getAssetSymbol } from '@subwallet/extension-base/services/chain-service/utils';
 import { FontSemiBold } from 'styles/sharedStyles';
 import { deviceHeight } from 'constants/index';
 import { swapCustomFormatter } from '@subwallet/extension-base/utils';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface Props {
   modalVisible: boolean;
@@ -49,11 +50,11 @@ export const ChooseFeeTokenModal = ({
       return _items.map((item, index) => {
         const feeAssetInfo = getFeeAssetInfo(item);
         const getConvertedAmountToPay = () => {
-          if (!priceMap[_getAssetPriceId(feeAssetInfo)] || !priceMap[_getAssetPriceId(feeAssetInfo)]) {
+          if (!priceMap[getAssetPriceId(feeAssetInfo)] || !priceMap[getAssetPriceId(feeAssetInfo)]) {
             return undefined;
           }
 
-          return new BigN(estimatedFee).div(priceMap[_getAssetPriceId(feeAssetInfo)] || 0);
+          return new BigN(estimatedFee).div(priceMap[getAssetPriceId(feeAssetInfo)] || 0);
         };
 
         return (

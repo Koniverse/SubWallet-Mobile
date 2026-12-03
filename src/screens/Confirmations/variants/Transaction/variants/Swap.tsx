@@ -19,6 +19,7 @@ import { SwapRoute } from 'components/Swap/SwapRoute';
 import { getDevMode } from 'utils/storage';
 import { getTokenPairFromStep } from '@subwallet/extension-base/services/swap-service/utils';
 import QuoteRateDisplay from 'components/Swap/QuoteRateDisplay';
+import { getAssetPriceId } from 'utils/bittensor';
 
 type Props = BaseTransactionConfirmationProps;
 
@@ -49,8 +50,8 @@ const SwapTransactionConfirmation: React.FC<Props> = (props: Props) => {
       const asset = assetRegistryMap[feeItem.tokenSlug];
 
       if (asset) {
-        const { decimals, priceId } = asset;
-        const price = priceMap[priceId || ''] || 0;
+        const { decimals } = asset;
+        const price = priceMap[getAssetPriceId(asset)] || 0;
 
         totalBalance = totalBalance.plus(new BigN(feeItem.amount).div(BN_TEN.pow(decimals || 0)).multipliedBy(price));
       }

@@ -32,6 +32,7 @@ import { AppModalContext } from 'providers/AppModalContext';
 import { PageIcon, Typography } from 'components/design-system-ui';
 import { _ChainInfo } from '@subwallet/chain-list/types';
 import { delayActionAfterDismissKeyboard } from 'utils/common/keyboard';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface Props {
   setStep: (value: number) => void;
@@ -99,7 +100,7 @@ export const PositionList = ({ setStep, loading }: Props) => {
     return data
       .map((item): ExtraYieldPositionInfo => {
         const priceToken = assetInfoMap[item.balanceToken];
-        const price = priceMap[priceToken?.priceId || ''] || 0;
+        const price = priceMap[getAssetPriceId(priceToken)] || 0;
 
         return {
           ...item,

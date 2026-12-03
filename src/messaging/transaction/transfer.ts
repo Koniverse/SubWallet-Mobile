@@ -19,6 +19,11 @@ import {
   ResponseSubscribeTransfer,
 } from '@subwallet/extension-base/types/balance/transfer';
 import { TokenPayFeeInfo } from '@subwallet/extension-base/services/fee-service/interfaces';
+import { RequestAlphaLockedToMove, ResponseAlphaLockedToMove } from 'types/bittensor';
+
+export async function getAlphaLockedToMove(request: RequestAlphaLockedToMove): Promise<ResponseAlphaLockedToMove> {
+  return sendMessage('pri(transfer.getAlphaLockedToMove)', request);
+}
 
 export async function makeTransfer(request: RequestSubmitTransfer): Promise<SWTransactionResponse> {
   return sendMessage('pri(accounts.transfer)', request);

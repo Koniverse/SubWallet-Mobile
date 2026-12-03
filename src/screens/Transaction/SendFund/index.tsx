@@ -35,6 +35,7 @@ import { RootState } from 'stores/index';
 import {
   approveSpending,
   cancelSubscription,
+  getAlphaLockedToMove,
   getOptimalTransferProcess,
   getTokensCanPayFee,
   isTonBounceableAddress,
@@ -977,8 +978,9 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
       Keyboard.dismiss();
 
       let checkTransferAll = false;
+      let checkLockedAlpha = false;
 
-      const _doSubmit = () => {
+      const _doSubmit = async () => {
         if (chainValue !== destChainValue) {
           const originChainInfo = chainInfoMap[chainValue];
           const destChainInfo = chainInfoMap[destChainValue];
@@ -1023,7 +1025,45 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
               onCompleteModal: () => {
                 checkTransferAll = true;
                 confirmModal.hideConfirmModal();
-                _doSubmit();
+                _doSubmit().catch(console.error);
+              },
+              onCancelModal: () => {
+                setLoading(false);
+                confirmModal.hideConfirmModal();
+              },
+            });
+
+            return;
+          }
+        }
+
+        // Conviction-locked alpha beyond the unlocked part goes along and stays locked for the recipient: ask first
+        if (netuid && values.toValidator && values.chain === values.destChain && !checkLockedAlpha) {
+          const { lockedToMove } = await getAlphaLockedToMove({
+            from: values.from,
+            to: values.to,
+            tokenSlug: values.asset,
+            value: values.value,
+            netuid,
+            toValidator: values.toValidator,
+          }).catch(() => ({ lockedToMove: '0' }));
+
+          if (new BigN(lockedToMove).gt(0)) {
+            confirmModal.setConfirmModal({
+              visible: true,
+              title: i18n.warningTitle.payAttention,
+              message: i18n.formatString(
+                i18n.bittensor.lockedAlphaMoves,
+                formatBalance(lockedToMove, decimals),
+                assetInfo?.symbol || '',
+              ) as string,
+              completeBtnTitle: i18n.buttonTitles.continue,
+              cancelBtnTitle: i18n.buttonTitles.cancel,
+              customIcon: <PageIcon icon={WarningIcon} color={theme.colorWarning} />,
+              onCompleteModal: () => {
+                checkLockedAlpha = true;
+                confirmModal.hideConfirmModal();
+                _doSubmit().catch(console.error);
               },
               onCancelModal: () => {
                 setLoading(false);
@@ -1038,9 +1078,20 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
         doSubmit(values);
       };
 
-      _doSubmit();
+      _doSubmit().catch(console.error);
     },
-    [chainValue, destChainValue, assetInfo, isTransferAll, chainInfoMap, confirmModal, theme.colorWarning, doSubmit],
+    [
+      chainValue,
+      destChainValue,
+      assetInfo,
+      isTransferAll,
+      chainInfoMap,
+      confirmModal,
+      theme.colorWarning,
+      doSubmit,
+      netuid,
+      decimals,
+    ],
   );
 
   const onPressNextStep = useCallback(async () => {

@@ -20,6 +20,8 @@ import {
   BridgeTransactionStatus,
   ClaimAvailBridgeNotificationMetadata,
   ClaimPolygonBridgeNotificationMetadata,
+  MultisigApprovalNotificationMetadata,
+  MultisigApprovalNotificationStatus,
   NotificationActionType,
   NotificationSetup,
   NotificationTab,
@@ -32,7 +34,9 @@ import { RootState } from 'stores/index';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchInappNotifications,
+  getInappNotification,
   getIsClaimNotificationStatus,
+  getPendingMultisigTxs,
   markAllReadNotification,
   switchReadNotificationStatus,
 } from 'messaging/transaction';
@@ -62,6 +66,7 @@ import { ALL_ACCOUNT_KEY } from '@subwallet/extension-base/constants';
 import useGetChainSlugsByCurrentAccountProxy from 'hooks/chain/useGetChainSlugsByCurrentAccountProxy';
 import { NOTI_MULTISIG_PENDINGTX_ID } from 'constants/localStorage';
 import { mmkvStore } from 'utils/storage';
+import { useToast } from 'react-native-toast-notifications';
 
 export interface NotificationInfoItem extends _NotificationInfo {
   backgroundColor: string;
@@ -142,6 +147,9 @@ export const Notification = ({ route: { params } }: NotificationProps) => {
   const [isTrigger, setTrigger] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [detailModalVisible, setDetailModalVisible] = useState<boolean>(false);
+  // One status check at a time: a second tap while the first is in flight does nothing
+  const checkingMultisigNotification = useRef(false);
+  const { show, hideAll } = useToast();
   const styles = createStyleSheet(theme);
 
   const enableNotification = notificationSetup.isEnabled;
@@ -195,10 +203,26 @@ export const Notification = ({ route: { params } }: NotificationProps) => {
 
     return notifications
       .map(item => {
+        let { description, title } = item;
+
+        // The background keeps a multisig notification once you approve or the tx settles, and marks its status
+        if (item.actionType === NotificationActionType.MULTISIG_APPROVAL) {
+          const { status } = item.metadata as MultisigApprovalNotificationMetadata;
+          const accountPrefix = item.title.match(/^\[.*\]\s*/)?.[0] || '';
+
+          if (status === MultisigApprovalNotificationStatus.APPROVED) {
+            title = accountPrefix + i18n.notification.multisigTxApprovedTitle;
+            description = i18n.notification.multisigTxApprovedContent;
+          } else if (status === MultisigApprovalNotificationStatus.RESOLVED) {
+            title = accountPrefix + i18n.notification.multisigTxNoLongerPendingTitle;
+            description = i18n.notification.multisigTxNoLongerPendingContent;
+          }
+        }
+
         return {
           id: item.id,
-          title: item.title,
-          description: item.description,
+          title,
+          description,
           address: item.address,
           time: item.time,
           extrinsicType: item.extrinsicType,
@@ -227,11 +251,17 @@ export const Notification = ({ route: { params } }: NotificationProps) => {
   }, [navigation]);
 
   const showActiveChainModal = useCallback(
-    (chainSlug: string, action: NotificationActionType.WITHDRAW | NotificationActionType.CLAIM) => {
+    (
+      chainSlug: string,
+      action: NotificationActionType.WITHDRAW | NotificationActionType.CLAIM | NotificationActionType.MULTISIG_APPROVAL,
+    ) => {
       const chainInfo = chainInfoMap[chainSlug];
       const networkName = chainInfo?.name || chainSlug;
       const actionText = action === NotificationActionType.WITHDRAW ? 'withdrawing' : 'claiming';
-      const content = `${networkName} network is currently disabled. Enable the network and then re-click the notification to start ${actionText} your funds`;
+      const content =
+        action === NotificationActionType.MULTISIG_APPROVAL
+          ? (i18n.formatString(i18n.notification.enableNetworkToViewMultisigTx, networkName) as string)
+          : `${networkName} network is currently disabled. Enable the network and then re-click the notification to start ${actionText} your funds`;
 
       clearTimeout(activeChainModalTimerRef.current);
       activeChainModalTimerRef.current = setTimeout(() => {
@@ -278,6 +308,109 @@ export const Notification = ({ route: { params } }: NotificationProps) => {
       });
     },
     [confirmModal, theme.colorInfo],
+  );
+
+  const showMultisigStatusModal = useCallback(
+    (status: MultisigApprovalNotificationStatus) => {
+      const isApproved = status === MultisigApprovalNotificationStatus.APPROVED;
+
+      // Same delay as showActiveChainModal: the detail modal may still be closing, and the confirm modal is global
+      clearTimeout(activeChainModalTimerRef.current);
+      activeChainModalTimerRef.current = setTimeout(() => {
+        confirmModal.setConfirmModal({
+          visible: true,
+          title: isApproved
+            ? i18n.notification.multisigTxApprovedTitle
+            : i18n.notification.multisigTxNoLongerPendingTitle,
+          message: isApproved
+            ? i18n.notification.multisigTxApprovedContent
+            : i18n.notification.multisigTxNoLongerPendingContent,
+          isShowCancelButton: false,
+          completeBtnTitle: i18n.buttonTitles.iUnderstand,
+          onCompleteModal: () => {
+            setViewDetailItem(undefined);
+            confirmModal.hideConfirmModal();
+          },
+          onCancelModal: () => {
+            setViewDetailItem(undefined);
+            confirmModal.hideConfirmModal();
+          },
+          customIcon: <PageIcon icon={InfoIcon} color={theme.colorInfo} />,
+        });
+      }, 700);
+    },
+    [confirmModal, theme.colorInfo],
+  );
+
+  const onPressMultisigNotification = useCallback(
+    async (item: NotificationInfoItem) => {
+      if (checkingMultisigNotification.current) {
+        return;
+      }
+
+      checkingMultisigNotification.current = true;
+
+      const showUnavailable = () => {
+        hideAll();
+        show(i18n.notification.multisigTxStatusUnavailable, { type: 'warning' });
+      };
+
+      try {
+        // Re-read it: the list may predate an approval or the tx settling
+        const notification = await getInappNotification(item.id);
+
+        if (!notification) {
+          showUnavailable();
+
+          return;
+        }
+
+        setNotifications(prev => prev.map(value => (value.id === notification.id ? notification : value)));
+
+        const metadata = notification.metadata as MultisigApprovalNotificationMetadata;
+
+        if (!metadata.status) {
+          if (!chainStateMap[metadata.chain]?.active) {
+            showActiveChainModal(metadata.chain, NotificationActionType.MULTISIG_APPROVAL);
+
+            return;
+          }
+
+          // Read the background cache; an absent tx does not prove it was executed or cancelled
+          const pendingTxs = await getPendingMultisigTxs({
+            chain: metadata.chain,
+            multisigAddress: metadata.multisigAddress,
+          });
+
+          if (!pendingTxs.some(tx => tx.id === metadata.multisigKey)) {
+            showUnavailable();
+
+            return;
+          }
+        }
+
+        if (!notification.isRead) {
+          await switchReadNotificationStatus({ id: notification.id, isRead: false });
+          setNotifications(prev => prev.map(value => (value.id === notification.id ? { ...value, isRead: true } : value)));
+          setTrigger(value => !value);
+        }
+
+        if (metadata.status) {
+          showMultisigStatusModal(metadata.status);
+        } else {
+          // Pending multisig transactions are listed on the History screen's Multisig
+          // tab; hand the id over so History can open this exact one.
+          mmkvStore.set(NOTI_MULTISIG_PENDINGTX_ID, notification.id);
+          navigation.navigate('History', {});
+        }
+      } catch (error) {
+        console.error(error);
+        showUnavailable();
+      } finally {
+        checkingMultisigNotification.current = false;
+      }
+    },
+    [chainStateMap, hideAll, navigation, show, showActiveChainModal, showMultisigStatusModal],
   );
 
   const onPressItem = useCallback(
@@ -475,14 +608,10 @@ export const Notification = ({ route: { params } }: NotificationProps) => {
           }
 
           case NotificationActionType.MULTISIG_APPROVAL: {
-            // Pending multisig transactions are listed on the History screen's Multisig
-            // tab; hand the id over so History can open this exact one.
-            mmkvStore.set(NOTI_MULTISIG_PENDINGTX_ID, item.id);
-            switchReadNotificationStatus(switchStatusParams)
-              .then(() => navigation.navigate('History', {}))
-              .catch(console.error);
+            // Marks it read itself, and only once its status is known
+            onPressMultisigNotification(item).catch(console.error);
 
-            break;
+            return;
           }
         }
 
@@ -505,6 +634,7 @@ export const Notification = ({ route: { params } }: NotificationProps) => {
       isAllAccount,
       isTrigger,
       navigation,
+      onPressMultisigNotification,
       poolInfoMap,
       showActiveChainModal,
       showWarningModal,

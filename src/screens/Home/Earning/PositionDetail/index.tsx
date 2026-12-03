@@ -34,6 +34,7 @@ import { GettingDataModal } from 'components/Modal/GettingDataModal';
 import { isAccountAll } from '@subwallet/extension-base/utils';
 import { ALL_ACCOUNT_KEY } from '@subwallet/extension-base/constants';
 import { _isChainInfoCompatibleWithAccountInfo } from '@subwallet/extension-base/services/chain-service/utils';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface Props {
   compound: YieldPositionInfo;
@@ -156,7 +157,7 @@ const Component: React.FC<Props> = (props: Props) => {
     return assetRegistry[inputSlug];
   }, [assetRegistry, poolInfo?.metadata.inputAsset]);
 
-  const price = useMemo(() => priceMap[inputAsset?.priceId || ''] || 0, [inputAsset?.priceId, priceMap]);
+  const price = useMemo(() => priceMap[getAssetPriceId(inputAsset)] || 0, [inputAsset, priceMap]);
   const exchangeRate = useMemo(() => {
     let rate = 1;
     if ('derivativeToken' in compound) {
@@ -322,7 +323,7 @@ const Component: React.FC<Props> = (props: Props) => {
             transactionFromValue={transactionFromValue}
           />
           <AccountAndNominationInfoPart inputAsset={inputAsset} compound={compound} poolInfo={poolInfo} list={list} />
-          <EarningInfoPart inputAsset={inputAsset} poolInfo={poolInfo} />
+          <EarningInfoPart compound={compound} inputAsset={inputAsset} poolInfo={poolInfo} />
         </View>
       </ScrollView>
 

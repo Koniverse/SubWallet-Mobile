@@ -33,6 +33,8 @@ import { _isChainInfoCompatibleWithAccountInfo } from '@subwallet/extension-base
 import useGetEarningPoolDetailModalData from 'hooks/earning/useGetEarningPoolDetailModalData';
 import useAlertModal from 'hooks/modal/useAlertModal';
 import { NotificationType } from '@subwallet/extension-base/background/KoniTypes';
+import { _STAKING_CHAIN_GROUP } from '@subwallet/extension-base/services/earning-service/constants';
+import { useSubnetApr } from 'hooks/earning/useSubnetApr';
 
 interface Props {
   slug: string;
@@ -129,6 +131,11 @@ const EarningPoolDetailModal: React.FC<Props> = (props: Props) => {
   }, []);
 
   const { data } = useGetEarningPoolDetailModalData(earningStaticData, poolInfo);
+  // The card's figure, from the static cache, shows at once; the chain is read only when the cache has none
+  const cachedUpToApr = poolInfo?.statistic?.upToApr;
+  const subnetApr = useSubnetApr(cachedUpToApr === undefined ? poolInfo : undefined);
+  const upToApr = cachedUpToApr ?? (subnetApr ? subnetApr.upTo * 100 : undefined);
+
   const title = useMemo(() => {
     if (!poolInfo) {
       return '';
@@ -138,13 +145,35 @@ const EarningPoolDetailModal: React.FC<Props> = (props: Props) => {
       type,
       metadata: { inputAsset },
     } = poolInfo;
+
+    // A Bittensor headline is the APR of the best validator holding ≥ 1% of the stake: a subnet's from its last
+    // epoch, in alpha; root's over 30 days, in TAO, before the claim fee. At 0 or without a figure, no yield is claimed
+    const isSubnet = type === YieldPoolType.SUBNET_STAKING;
+    const isBittensorRoot = type === YieldPoolType.NATIVE_STAKING && _STAKING_CHAIN_GROUP.bittensor.includes(poolInfo.chain);
+
+    if (isSubnet || isBittensorRoot) {
+      const asset = assetRegistry[inputAsset];
+      const minJoin = poolInfo.statistic?.earningThreshold.join || '0';
+      const from = asset && Number(minJoin) ? ` from ${formatNumber(minJoin, asset.decimals || 0, balanceFormatter)} ${asset.symbol}` : '';
+      const { shortName, subnetData } = poolInfo.metadata;
+
+      if (isSubnet) {
+        return upToApr
+          ? `Earn up to ${formatNumber(upToApr, 0, balanceFormatter)}% APR in ${subnetData?.subnetSymbol || ''}${from} with ${shortName}`
+          : `Earn ${subnetData?.subnetSymbol || asset?.symbol || ''} with ${shortName}`;
+      }
+
+      return upToApr
+        ? `Earn up to ${formatNumber(upToApr, 0, balanceFormatter)}% APR in TAO, before the claim fee,${from} with ${shortName}`
+        : `Earn ${asset?.symbol || ''} with ${shortName}`;
+    }
+
     const totalApy = poolInfo?.statistic?.totalApy;
     const totalApr = poolInfo?.statistic?.totalApr;
     const minJoinPool = poolInfo?.statistic?.earningThreshold.join || '0';
 
     const getOrigin = () => {
       switch (type) {
-        case YieldPoolType.SUBNET_STAKING:
         case YieldPoolType.NOMINATION_POOL:
         case YieldPoolType.NATIVE_STAKING:
         case YieldPoolType.LIQUID_STAKING:
@@ -206,7 +235,7 @@ const EarningPoolDetailModal: React.FC<Props> = (props: Props) => {
     }
 
     return result;
-  }, [assetRegistry, poolInfo]);
+  }, [assetRegistry, poolInfo, upToApr]);
 
   const buttonTitle = useMemo(() => {
     if (!poolInfo) {

@@ -9,6 +9,7 @@ import {
   PrepareMultisigSignRequest,
   RequestGetSignableAccountInfos,
 } from '@subwallet/extension-base/types/multisig';
+import { RequestGetPendingTxs } from '@subwallet/extension-base/services/multisig-service';
 
 import { sendMessage } from '..';
 
@@ -34,4 +35,8 @@ export async function prepareMultisigSignRequest(request: PrepareMultisigSignReq
 
 export async function getSignableAccountInfos(request: RequestGetSignableAccountInfos) {
   return sendMessage('pri(multisig.getSignableAccountInfos)', request);
+}
+
+export async function getPendingMultisigTxs(request: RequestGetPendingTxs) {
+  return sendMessage('pri(multisig.getPendingMultisigTxs)', request);
 }

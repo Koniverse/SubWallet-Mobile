@@ -1395,7 +1395,13 @@
   },
   "notification": {
     "markAsRead": "Mark as read",
-    "markAsUnread": "Mark as unread"
+    "markAsUnread": "Mark as unread",
+    "multisigTxApprovedTitle": "Multisig transaction approved",
+    "multisigTxApprovedContent": "You’ve already approved this multisig transaction. It’s now waiting for approval from other signatories",
+    "multisigTxNoLongerPendingTitle": "Transaction no longer pending",
+    "multisigTxNoLongerPendingContent": "This multisig transaction has already been executed or cancelled. No further action is needed",
+    "multisigTxStatusUnavailable": "无法加载交易状态，请重试",
+    "enableNetworkToViewMultisigTx": "{0} network is currently disabled. Enable the network and then re-click the notification to view the multisig transaction"
   },
   "toast": {
     "canOnlyChooseOneDapp": "You can only choose {0} dApp",
@@ -1559,5 +1565,22 @@
     "networkFee": "Network fee",
     "addProxyTransaction": "Add proxy transaction",
     "removeProxyTransaction": "Remove proxy transaction"
+  },
+  "bittensor": {
+    "upTo": "最高",
+    "minimumToMove": "最低转移数量",
+    "aprInAlpha": "{0}% APR（以 {1} 计）",
+    "aprInTao": "{0}% APR（以 TAO 计，未扣除领取手续费）",
+    "immediately": "立即",
+    "subnetRewardsCompound": "每个 epoch 自动计入质押",
+    "receiveNotMoreThanFeeWarning": "此次解除质押约返还 {0} {1}，不高于 {2} {1} 的网络费用",
+    "claimOneValidatorTitle": "按验证者逐个领取",
+    "claimOneValidatorDescription": "您的奖励分布在 {0} 个验证者上，超出单次领取可处理的范围，因此将按验证者逐个领取。本次领取将从支付最多的验证者处获得 {1} {2}；剩余的 {3} {2} 可在后续领取中获得，每次领取单独收取网络费用",
+    "lockedAlphaMoves": "其中 {0} {1} 处于锁定状态：接收方收到后仍为锁定",
+    "bittensorQuoteMovedWarning": "报价后价格已变动：此次兑换现在约可获得 {0} {1}，低于按您的滑点设置报价所允许的 {2} {1}。仍要继续吗？",
+    "taoStakingFee": "TAO staking fee",
+    "taoStakingFeeDeductedInfo": "A staking fee of {0} TAO will be deducted from your stake once the transaction is complete",
+    "taoUnstakingFee": "TAO unstaking fee",
+    "taoUnstakingFeeDeductedInfo": "An unstaking fee of {0} TAO will be deducted from your unstaked amount once the transaction is complete"
   }
 }

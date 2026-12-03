@@ -2,6 +2,7 @@ import { _ChainAsset } from '@subwallet/chain-list/types';
 import { CommonFeeComponent } from '@subwallet/extension-base/types';
 import BigN from 'bignumber.js';
 import { BN_TEN, BN_ZERO } from 'utils/chainBalances';
+import { getAssetPriceId } from 'utils/bittensor';
 
 export const getCurrentCurrencyTotalFee = (
   feeComponents: CommonFeeComponent[],
@@ -14,8 +15,8 @@ export const getCurrentCurrencyTotalFee = (
     const asset = assetRegistryMap[feeItem.tokenSlug];
 
     if (asset) {
-      const { decimals, priceId } = asset;
-      const price = priceMap[priceId || ''] || 0;
+      const { decimals } = asset;
+      const price = priceMap[getAssetPriceId(asset)] || 0;
 
       result = result.plus(new BigN(feeItem.amount).div(BN_TEN.pow(decimals || 0)).multipliedBy(price));
     }
