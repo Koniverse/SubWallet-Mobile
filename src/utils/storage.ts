@@ -3,6 +3,7 @@ import { createMMKV } from 'react-native-mmkv';
 import { Storage } from 'redux-persist';
 import { addLazy } from '@subwallet/extension-base/utils/lazy';
 import { isDevModeAvailable } from 'constants/devMode';
+import { describeError, recordStartupEvent } from 'providers/WebRunnerProvider/startupDiagnostics';
 
 const storage = createMMKV();
 
@@ -162,12 +163,20 @@ export const restoreStorageData = () => {
 
   const indexedDB = mmkvStore.getString('backup-indexedDB');
   const localstorage = mmkvStore.getString('backup-localstorage');
+  // Sizes only: whether there was a backup to restore at all, and whether it is big enough to matter.
+  const kb = (data?: string) => (data ? `${Math.ceil(data.length / 1024)} KB` : 'none');
+
+  recordStartupEvent(`restore: sent (storage ${kb(localstorage)}, db ${kb(indexedDB)})`);
   mobileRestore({ indexedDB, storage: localstorage })
     .then(() => {
       console.debug('** Restore storage data success');
+      recordStartupEvent('restore: done');
       mmkvStore.set('webRunnerLastRestoreTime', new Date().toString());
     })
-    .catch(e => console.debug('** Restore storage data error:', e));
+    .catch(e => {
+      console.debug('** Restore storage data error:', e);
+      recordStartupEvent(`restore: failed: ${describeError(e)}`);
+    });
 };
 
 // MKT Campaign flags for iOS 17 when reset data happen

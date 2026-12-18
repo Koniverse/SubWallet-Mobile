@@ -12,6 +12,7 @@ import { WebRunnerGlobalState } from 'providers/WebRunnerProvider/WebRunnerHandl
 import { webRunnerHandler } from 'providers/WebRunnerProvider/instance';
 import { getVersion, getBuildNumber } from 'react-native-device-info';
 import { DEV_WEB_RUNNER_URL } from 'constants/localStorage';
+import { recordStartupEvent } from 'providers/WebRunnerProvider/startupDiagnostics';
 
 const oldLocalStorageBackUpData = mmkvStore.getString('backupStorage');
 const isFirstLaunch = mmkvStore.getAllKeys().length === 0;
@@ -60,8 +61,22 @@ let BASE_URI = getBaseUri();
 // two process-death callbacks mean the page itself was killed by the OS while the URL was fine -
 // so only the first two may drop a custom dev URL. The repair itself is the handler's, which
 // probes the port and rebuilds the server before remounting.
+// The native event's code and text, e.g. "[-1004] Could not connect to the server." - not its URL,
+// which is always the runner page plus a timestamp.
+const describeLoadFailure = (event: unknown) => {
+  const { code, statusCode, description } = (event || {}) as {
+    code?: number;
+    statusCode?: number;
+    description?: string;
+  };
+  const status = statusCode ?? code;
+
+  return [status !== undefined ? `[${status}]` : '', description || ''].filter(Boolean).join(' ');
+};
+
 const onRunnerLoadFailure = (label: string, event: unknown, downgradeUri = true) => {
   console.debug(`### WebRunner ${label}`, event);
+  recordStartupEvent(`webview: ${label} ${describeLoadFailure(event)}`.trim());
 
   if (downgradeUri && !needFallBack) {
     needFallBack = true;
@@ -166,6 +181,8 @@ export const WebRunner = React.memo(
     };
 
     const onLoadStart = () => {
+      recordStartupEvent('webview: load start');
+
       // BACKUP-002: Back up local storage for first open app purpose
       if (webRunnerRef.current) {
         webRunnerRef.current.injectJavaScript(
@@ -194,6 +211,7 @@ export const WebRunner = React.memo(
             injectedJavaScript={runnerGlobalState.injectScript}
             webviewDebuggingEnabled
             onLoadStart={onLoadStart}
+            onLoadEnd={() => recordStartupEvent('webview: load end')}
             onLoadProgress={onLoadProgress}
             onError={e => onRunnerLoadFailure('error', e.nativeEvent)}
             onHttpError={e => onRunnerLoadFailure('HttpError', e.nativeEvent)}

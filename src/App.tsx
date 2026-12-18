@@ -413,7 +413,21 @@ export const App = () => {
           </View>
         )}
         {!isAppReady && (
-          <View style={styles.layerScreenStyle}>{isStartupStuck ? <StartupRecovery /> : <LoadingScreen />}</View>
+          <View style={styles.layerScreenStyle}>
+            {isStartupStuck ? (
+              <StartupRecovery
+                readiness={{
+                  crypto: isCryptoReady,
+                  i18n: isI18nReady,
+                  runner: !!isWebRunnerReady,
+                  accounts: isAccountReady,
+                  init: initDone,
+                }}
+              />
+            ) : (
+              <LoadingScreen />
+            )}
+          </View>
         )}
         {needUpdateChrome && (
           <View style={{ width: deviceWidth, height: deviceHeight, justifyContent: 'flex-end' }}>

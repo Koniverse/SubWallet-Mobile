@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import RNRestart from 'react-native-restart-newarch';
 import { ActivityIndicator, Button, Typography } from 'components/design-system-ui';
 import { DEV_WEB_RUNNER_URL } from 'constants/localStorage';
@@ -7,6 +8,14 @@ import { FontMedium, FontSemiBold } from 'styles/sharedStyles';
 import { ColorMap } from 'styles/color';
 import { devMode, mmkvStore } from 'utils/storage';
 import { resetStaticServerPreference } from 'providers/WebRunnerProvider/WebRunnerHandler';
+import { formatStartupDiagnostics } from 'providers/WebRunnerProvider/startupDiagnostics';
+
+interface Props {
+  // The app's own gates, by name: which of them is still closed is half the diagnosis.
+  readiness: Record<string, boolean>;
+}
+
+const DETAILS_REFRESH_INTERVAL = 1000;
 
 /**
  * Replaces the plain spinner once the app has stayed not-ready for far too long.
@@ -18,12 +27,44 @@ import { resetStaticServerPreference } from 'providers/WebRunnerProvider/WebRunn
  * that missing way out, and it clears only those two debug settings and the remembered choice of
  * static server: no accounts, no keyring, no app data. Strings are hardcoded English like the Outdated Webview panel in App.tsx, the other
  * last-resort screen that can show up before i18n is usable.
+ *
+ * It also shows where the startup stopped (see startupDiagnostics), for the user to screenshot or
+ * copy to support: this screen is usually all there is to go on, on a phone nobody else has.
  */
-export function StartupRecovery() {
+export function StartupRecovery({ readiness }: Props) {
   const [isResetting, setResetting] = useState(false);
+  const [isCopied, setCopied] = useState(false);
   const restartTimeout = useRef<NodeJS.Timeout | undefined>(undefined);
+  const copiedTimeout = useRef<NodeJS.Timeout | undefined>(undefined);
+  const readinessRef = useRef(readiness);
 
-  useEffect(() => () => restartTimeout.current && clearTimeout(restartTimeout.current), []);
+  readinessRef.current = readiness;
+
+  const [details, setDetails] = useState(() => formatStartupDiagnostics(readiness));
+
+  // Polled rather than pushed: the trail lives outside React, and this panel is a rare last resort.
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setDetails(formatStartupDiagnostics(readinessRef.current));
+    }, DETAILS_REFRESH_INTERVAL);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(
+    () => () => {
+      restartTimeout.current && clearTimeout(restartTimeout.current);
+      copiedTimeout.current && clearTimeout(copiedTimeout.current);
+    },
+    [],
+  );
+
+  const onPressCopy = useCallback(() => {
+    Clipboard.setString(formatStartupDiagnostics(readinessRef.current));
+    setCopied(true);
+    copiedTimeout.current && clearTimeout(copiedTimeout.current);
+    copiedTimeout.current = setTimeout(() => setCopied(false), 2000);
+  }, []);
 
   const onPressReset = useCallback(() => {
     setResetting(true);
@@ -64,6 +105,17 @@ export function StartupRecovery() {
       >
         {'Reset & restart'}
       </Button>
+      <View style={styles.details}>
+        <Typography.Text style={styles.detailsTitle}>{'Details for support'}</Typography.Text>
+        <ScrollView style={styles.detailsScroll} nestedScrollEnabled>
+          <Text selectable style={styles.detailsText}>
+            {details}
+          </Text>
+        </ScrollView>
+        <Button size={'xs'} type={'ghost'} onPress={onPressCopy}>
+          {isCopied ? 'Copied' : 'Copy details'}
+        </Button>
+      </View>
     </View>
   );
 }
@@ -93,5 +145,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: 'rgba(255, 255, 255, 0.65)',
     ...FontMedium,
+  },
+  details: {
+    alignSelf: 'stretch',
+    gap: 8,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  detailsTitle: {
+    fontSize: 12,
+    lineHeight: 20,
+    color: 'rgba(255, 255, 255, 0.45)',
+    ...FontMedium,
+  },
+  // Bounded so the panel still fits a small screen; the trail scrolls inside it.
+  detailsScroll: {
+    maxHeight: 200,
+  },
+  detailsText: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
   },
 });
