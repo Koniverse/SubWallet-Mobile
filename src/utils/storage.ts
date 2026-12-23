@@ -153,16 +153,15 @@ export const triggerBackupOnInit = () => {
   }
 };
 
-export const restoreStorageData = () => {
-  // Todo: Consider to remove this condition
-  // if (!isIOS17) {
-  //   // Restore empty storage
-  //   mobileRestore({}).catch(console.error);
-  //   return;
-  // }
+export interface RestoreTargets {
+  storage: boolean;
+  indexedDB: boolean;
+}
 
-  const indexedDB = mmkvStore.getString('backup-indexedDB');
-  const localstorage = mmkvStore.getString('backup-localstorage');
+// Older runners don't report which store was lost. Preserve their original protocol.
+export const restoreStorageData = (targets?: RestoreTargets) => {
+  const indexedDB = targets?.indexedDB === false ? undefined : mmkvStore.getString('backup-indexedDB');
+  const localstorage = targets?.storage === false ? undefined : mmkvStore.getString('backup-localstorage');
   // Sizes only: whether there was a backup to restore at all, and whether it is big enough to matter.
   const kb = (data?: string) => (data ? `${Math.ceil(data.length / 1024)} KB` : 'none');
 

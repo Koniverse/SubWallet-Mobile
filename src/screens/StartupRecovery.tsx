@@ -11,6 +11,7 @@ import { resetStaticServerPreference } from 'providers/WebRunnerProvider/WebRunn
 import { formatStartupDiagnostics } from 'providers/WebRunnerProvider/startupDiagnostics';
 
 interface Props {
+  restoreFailed?: boolean;
   // The app's own gates, by name: which of them is still closed is half the diagnosis.
   readiness: Record<string, boolean>;
 }
@@ -31,7 +32,7 @@ const DETAILS_REFRESH_INTERVAL = 1000;
  * It also shows where the startup stopped (see startupDiagnostics), for the user to screenshot or
  * copy to support: this screen is usually all there is to go on, on a phone nobody else has.
  */
-export function StartupRecovery({ readiness }: Props) {
+export function StartupRecovery({ readiness, restoreFailed }: Props) {
   const [isResetting, setResetting] = useState(false);
   const [isCopied, setCopied] = useState(false);
   const restartTimeout = useRef<NodeJS.Timeout | undefined>(undefined);
@@ -68,6 +69,15 @@ export function StartupRecovery({ readiness }: Props) {
 
   const onPressReset = useCallback(() => {
     setResetting(true);
+    if (restoreFailed) {
+      import('../providers/WebRunnerProvider/instance')
+        .then(({ webRunnerHandler }) => webRunnerHandler.recoverRunner('restore-retry'))
+        .catch(e => console.warn('### Restore retry failed', e))
+        .finally(() => setResetting(false));
+
+      return;
+    }
+
     mmkvStore.remove(DEV_WEB_RUNNER_URL);
     devMode(false);
     // And which static server to use: a remembered switch to the fallback is not to be trusted
@@ -85,16 +95,16 @@ export function StartupRecovery({ readiness }: Props) {
         // This screen unmounts as soon as the app becomes ready, cancelling the restart with it.
         restartTimeout.current = setTimeout(() => RNRestart.Restart(), 10000);
       });
-  }, []);
+  }, [restoreFailed]);
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator size={40} indicatorColor={ColorMap.light} />
-      <Typography.Text style={styles.title}>{'Still starting'}</Typography.Text>
+      {!restoreFailed && <ActivityIndicator size={40} indicatorColor={ColorMap.light} />}
+      <Typography.Text style={styles.title}>{restoreFailed ? 'Unable to load wallet data' : 'Still starting'}</Typography.Text>
       <Typography.Text style={styles.description}>
-        {
-          'SubWallet is taking much longer than usual to start. Resetting the web runner settings and restarting usually fixes this. Your accounts and settings are not affected.'
-        }
+        {restoreFailed
+          ? 'SubWallet could not read or restore local data. Check available device storage and try again. Keep the app installed to preserve your local backup.'
+          : 'SubWallet is taking much longer than usual to start. Resetting the web runner settings and restarting usually fixes this. Your accounts and settings are not affected.'}
       </Typography.Text>
       <Button
         style={styles.button}
@@ -103,7 +113,7 @@ export function StartupRecovery({ readiness }: Props) {
         disabled={isResetting}
         onPress={onPressReset}
       >
-        {'Reset & restart'}
+        {restoreFailed ? 'Try again' : 'Reset & restart'}
       </Button>
       <View style={styles.details}>
         <Typography.Text style={styles.detailsTitle}>{'Details for support'}</Typography.Text>

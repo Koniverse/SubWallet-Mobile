@@ -6,7 +6,7 @@ import { WebRunnerState, WebRunnerStatus } from 'providers/contexts';
 import { AppState, AppStateStatus, DeviceEventEmitter, NativeSyntheticEvent, Platform } from 'react-native';
 import { getId } from '@subwallet/extension-base/utils/getId';
 import * as RNFS from '@dr.pogodin/react-native-fs';
-import { getDevMode, mmkvStore, restoreStorageData, triggerBackupOnInit } from 'utils/storage';
+import { getDevMode, mmkvStore, restoreStorageData, RestoreTargets, triggerBackupOnInit } from 'utils/storage';
 import { WebViewMessage } from 'react-native-webview/lib/WebViewTypes';
 import {
   ACCEPTABLE_RESPONSE_TIME,
@@ -386,6 +386,7 @@ export class WebRunnerHandler {
   activationId = 0;
   readyWatchdog?: NodeJS.Timeout;
   recoveryAttempts = 0;
+  private restoreFailures = 0;
   loadFailureCount = 0;
 
   constructor() {
@@ -554,6 +555,21 @@ export class WebRunnerHandler {
     }, Math.min(8000, 500 * 2 ** (attempt - 1)));
   }
 
+  // Retry once with a fresh page, then let the user retry without resetting
+  // settings. A lost bridge response and an explicit failure share this limit.
+  private onRestoreFailure() {
+    this.stopPing();
+    this.clearReadyWatchdog();
+    this.runnerState.status = 'restore_failed';
+    this.restoreFailures += 1;
+
+    if (this.restoreFailures === 1) {
+      this.startReadyWatchdog(1500);
+    } else {
+      this.eventEmitter?.emit('update-status', 'restore_failed');
+    }
+  }
+
   /**
    * Fires when the runner has gone *silent*, not merely slow. The deadline is generous and every
    * message from the runner pushes it back (see onRunnerMessage): a cold WKWebView boot plus the
@@ -563,6 +579,13 @@ export class WebRunnerHandler {
   startReadyWatchdog(delay = 45000) {
     this.clearReadyWatchdog();
     this.readyWatchdog = setTimeout(() => {
+      if (this.runnerState.status === 'require_restore') {
+        recordStartupEvent('restore: timed out');
+        this.onRestoreFailure();
+
+        return;
+      }
+
       this.recoverRunner('ready-timeout').catch(() => undefined);
     }, delay);
   }
@@ -940,19 +963,29 @@ export class WebRunnerHandler {
       }
       const { id, response } = unHandleData as { id: string; response: Object };
       if (id === '0') {
-        const statusData = response as { status: WebRunnerStatus };
+        const statusData = response as { status: WebRunnerStatus; targets?: RestoreTargets };
         const webViewStatus = statusData?.status;
         this.runnerState.status = webViewStatus;
-        this.eventEmitter?.emit('update-status', webViewStatus);
 
         console.debug(`### Web Runner Status: ${webViewStatus}`);
         recordStartupEvent(`runner: ${webViewStatus}`);
 
+        if (webViewStatus === 'restore_failed') {
+          this.onRestoreFailure();
+
+          return true;
+        }
+
+        this.eventEmitter?.emit('update-status', webViewStatus);
         if (webViewStatus === 'require_restore') {
-          restoreStorageData();
-          notifyUnstable();
+          this.startReadyWatchdog();
+          restoreStorageData(statusData.targets);
+          if (statusData.targets?.storage !== false) {
+            notifyUnstable();
+          }
         } else if (webViewStatus === 'crypto_ready') {
           this.clearReadyWatchdog();
+          this.restoreFailures = 0;
           this.recoveryAttempts = 0;
           this.activateAttempts = 0;
           this.loadFailureCount = 0;
@@ -1017,6 +1050,10 @@ export class WebRunnerHandler {
       if (isLongBackgroundRepairPending) {
         isLongBackgroundRepairPending = false;
 
+        return;
+      }
+
+      if (this.runnerState.status === 'restore_failed' && this.restoreFailures > 1) {
         return;
       }
 

@@ -24,6 +24,7 @@ export const WebRunnerProvider = ({ children }: WebRunnerProviderProps): React.R
     version: 'unknown',
   });
 
+  const [restoreFailed, setRestoreFailed] = useState(false);
   const [isReady, setIsReady] = useState(lastIsReady);
   const [isNetConnected, setIsNetConnected] = useState(lastIsNetConnected);
   const [isUpdateComplete, setUpdateComplete] = useState(false);
@@ -40,6 +41,7 @@ export const WebRunnerProvider = ({ children }: WebRunnerProviderProps): React.R
 
   useEffect(() => {
     const listener = eventEmitter.on('update-status', (status: WebRunnerStatus) => {
+      setRestoreFailed(status === 'restore_failed');
       const _isReady = status === 'crypto_ready';
 
       if (_isReady && !apiSDKInitializedRef.current) {
@@ -81,6 +83,7 @@ export const WebRunnerProvider = ({ children }: WebRunnerProviderProps): React.R
         webState: webStateRef.current,
         webRef,
         isReady,
+        restoreFailed,
         eventEmitter,
         reload,
         isNetConnected,

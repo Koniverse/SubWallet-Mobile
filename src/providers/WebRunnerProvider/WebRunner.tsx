@@ -160,59 +160,48 @@ export const WebRunner = React.memo(
       }
     }, [isReady, setUpdateComplete]);
 
-
     const onMessage = (eventData: NativeSyntheticEvent<WebViewMessage>) => {
       // BACKUP-002: Check is account & keyring exist to back up
       const webData = safeJSONParse(eventData.nativeEvent.data);
 
       if (webData?.backupStorage && Object.keys(webData?.backupStorage || {})?.length > 0) {
         const isAccount = Object.keys(webData.backupStorage).find((item: string) => item.startsWith('account:'));
-        if (isAccount && webData.backupStorage['keyring:subwallet']) {
+        if (isReady && isAccount && webData.backupStorage['keyring:subwallet']) {
           mmkvStore.set('backup-localstorage', JSON.stringify(webData.backupStorage));
         }
         return;
       }
 
-      if (typeof webData.id !== 'string') {
+      if (typeof webData?.id !== 'string') {
         return;
       }
 
       webRunnerHandler.onRunnerMessage(eventData);
     };
 
-    const onLoadStart = () => {
-      recordStartupEvent('webview: load start');
-
-      // BACKUP-002: Back up local storage for first open app purpose
-      if (webRunnerRef.current) {
-        webRunnerRef.current.injectJavaScript(
+    // A load-progress event can race a restore and replace the good backup
+    // with a partially written wallet. Snapshot once the page has booted.
+    useEffect(() => {
+      if (isReady) {
+        webRunnerRef.current?.injectJavaScript(
           'window.ReactNativeWebView.postMessage(JSON.stringify({backupStorage: window.localStorage || ""}));',
         );
       }
-    };
-
-    const onLoadProgress = () => {
-      // BACKUP-002: Back up local storage for first open app purpose
-      if (webRunnerRef.current) {
-        webRunnerRef.current.injectJavaScript(
-          'window.ReactNativeWebView.postMessage(JSON.stringify({backupStorage: window.localStorage || ""}));',
-        );
-      }
-    };
+    }, [isReady, webRunnerRef]);
 
     return (
       <View style={{ height: 0 }}>
         {runnerGlobalState.uri && (
           <WebView
+            key={runnerGlobalState.uri}
             ref={webRunnerRef}
             source={{ uri: runnerGlobalState.uri }}
             onMessage={onMessage}
             originWhitelist={['*']}
             injectedJavaScript={runnerGlobalState.injectScript}
             webviewDebuggingEnabled
-            onLoadStart={onLoadStart}
+            onLoadStart={() => recordStartupEvent('webview: load start')}
             onLoadEnd={() => recordStartupEvent('webview: load end')}
-            onLoadProgress={onLoadProgress}
             onError={e => onRunnerLoadFailure('error', e.nativeEvent)}
             onHttpError={e => onRunnerLoadFailure('HttpError', e.nativeEvent)}
             onContentProcessDidTerminate={e => onRunnerLoadFailure('contentProcessDidTerminate', e.nativeEvent, false)}

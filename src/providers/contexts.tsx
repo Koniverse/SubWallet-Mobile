@@ -6,7 +6,7 @@ import EventEmitter from 'eventemitter3';
 
 const ThemeContext = React.createContext<SWTheme>(THEME_PRESET.dark);
 
-export type WebRunnerStatus = 'init' | 'load' | 'reloading' | 'crypto_ready' | 'ping' | 'sleep' | 'require_restore';
+export type WebRunnerStatus = 'init' | 'load' | 'reloading' | 'crypto_ready' | 'ping' | 'sleep' | 'require_restore' | 'restore_failed';
 export interface WebRunnerState {
   status?: WebRunnerStatus;
   url?: string;
@@ -18,6 +18,7 @@ export interface WebviewElement {
   reload?: () => void;
   webState: WebRunnerState;
   isReady?: boolean;
+  restoreFailed?: boolean;
   isNetConnected?: boolean;
   isUpdateComplete?: boolean;
   setUpdateComplete?: (value: boolean) => void;
