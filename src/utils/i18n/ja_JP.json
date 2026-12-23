@@ -1395,7 +1395,13 @@
   },
   "notification": {
     "markAsRead": "Mark as read",
-    "markAsUnread": "Mark as unread"
+    "markAsUnread": "Mark as unread",
+    "multisigTxApprovedTitle": "Multisig transaction approved",
+    "multisigTxApprovedContent": "You’ve already approved this multisig transaction. It’s now waiting for approval from other signatories",
+    "multisigTxNoLongerPendingTitle": "Transaction no longer pending",
+    "multisigTxNoLongerPendingContent": "This multisig transaction has already been executed or cancelled. No further action is needed",
+    "multisigTxStatusUnavailable": "取引の状態を読み込めません。もう一度お試しください",
+    "enableNetworkToViewMultisigTx": "{0} network is currently disabled. Enable the network and then re-click the notification to view the multisig transaction"
   },
   "toast": {
     "canOnlyChooseOneDapp": "You can only choose {0} dApp",
@@ -1559,5 +1565,22 @@
     "networkFee": "Network fee",
     "addProxyTransaction": "Add proxy transaction",
     "removeProxyTransaction": "Remove proxy transaction"
+  },
+  "bittensor": {
+    "upTo": "最大",
+    "minimumToMove": "移動の最低額",
+    "aprInAlpha": "{0}% APR（{1}建て）",
+    "aprInTao": "{0}% APR（TAO建て、請求手数料差引前）",
+    "immediately": "即時",
+    "subnetRewardsCompound": "エポックごとに自動でステークに加算されます",
+    "receiveNotMoreThanFeeWarning": "このアンステークで受け取れるのは約{0} {1}で、ネットワーク手数料{2} {1}を上回りません",
+    "claimOneValidatorTitle": "バリデーターごとに順番に請求されます",
+    "claimOneValidatorDescription": "報酬は{0}つのバリデーターにあり、1回の請求で処理できる量を超えているため、バリデーターごとに順番に請求されます。今回の請求では最も多く支払うバリデーターから{1} {2}を受け取ります。残りの{3} {2}は次回以降の請求で受け取れます（請求ごとにネットワーク手数料がかかります）",
+    "lockedAlphaMoves": "この数量のうち{0} {1}はロックされています。受取人にはロックされたまま届きます",
+    "bittensorQuoteMovedWarning": "見積もり後に価格が変動しました。このスワップで受け取れるのは約{0} {1}で、スリッページ設定で見積もりが許容する{2} {1}を下回ります。このまま続けますか？",
+    "taoStakingFee": "TAO staking fee",
+    "taoStakingFeeDeductedInfo": "A staking fee of {0} TAO will be deducted from your stake once the transaction is complete",
+    "taoUnstakingFee": "TAO unstaking fee",
+    "taoUnstakingFeeDeductedInfo": "An unstaking fee of {0} TAO will be deducted from your unstaked amount once the transaction is complete"
   }
 }

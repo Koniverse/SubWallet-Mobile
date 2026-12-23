@@ -15,13 +15,11 @@ import { useSelector } from 'react-redux';
 import { RootState } from 'stores/index';
 import useGetNativeTokenBasicInfo from 'hooks/useGetNativeTokenBasicInfo';
 import { CommonTransactionInfo } from 'components/common/Confirmation/CommonTransactionInfo';
-import AlertBox from 'components/design-system-ui/alert-box/simple';
 import { TouchableOpacity } from 'react-native';
 import { InfoIcon } from 'phosphor-react-native';
 import { ConfirmationContent } from 'components/common/Confirmation';
 import { EarningValidatorSelectedModal } from 'components/Modal/Earning/EarningValidatorSelectedModal';
 import { useSubWalletTheme } from 'hooks/useSubWalletTheme';
-import i18n from 'utils/i18n/i18n';
 
 type Props = BaseTransactionConfirmationProps;
 
@@ -152,7 +150,6 @@ const ChangeValidatorTransactionConfirmation = (props: Props) => {
     return transaction.chain === 'bittensor' || transaction.chain === 'bittensor_testnet';
   }, [transaction.chain]);
 
-  const stakingFee = data.subnetData?.stakingFee;
   const isShowAmount = useMemo(() => {
     return new BigN(data.amount).gt(0);
   }, [data.amount]);
@@ -194,28 +191,19 @@ const ChangeValidatorTransactionConfirmation = (props: Props) => {
       </MetaInfo>
 
       {isBittensorChain && (
-        <>
-          <MetaInfo hasBackgroundWrapper>
-            <ValidatorAddress
-              account={deselectedValidatorAccounts[0]}
-              label="From validator"
-              title="Deselected validators"
-            />
+        <MetaInfo hasBackgroundWrapper>
+          <ValidatorAddress
+            account={deselectedValidatorAccounts[0]}
+            label="From validator"
+            title="Deselected validators"
+          />
 
-            <ValidatorAddress
-              account={newValidatorAccounts[0]}
-              label="To validator"
-              title="Newly selected validators"
-            />
-          </MetaInfo>
-          {!!stakingFee && (
-            <AlertBox
-              description={i18n.formatString(i18n.message.validatorChangeFeeInfo, stakingFee)}
-              title={i18n.message.validatorChangeFeeTitle}
-              type="info"
-            />
-          )}
-        </>
+          <ValidatorAddress
+            account={newValidatorAccounts[0]}
+            label="To validator"
+            title="Newly selected validators"
+          />
+        </MetaInfo>
       )}
     </ConfirmationContent>
   );

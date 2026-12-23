@@ -162,6 +162,7 @@ export const Unbond = ({
   const onPreCheck = usePreCheckAction(fromValue, true, undefined, chainValue);
   const globalAppModalContext = useContext(GlobalModalContext);
   const isMythosStaking = useMemo(() => _STAKING_CHAIN_GROUP.mythos.includes(poolChain), [poolChain]);
+  const isBittensor = useMemo(() => _STAKING_CHAIN_GROUP.bittensor.includes(poolChain), [poolChain]);
 
   const currentConfirmations = useMemo(() => {
     if (slug) {
@@ -215,7 +216,7 @@ export const Unbond = ({
     [isSubnetStaking, currentValue],
   );
 
-  const { earningRate, earningSlippage, stakingFee } = useTaoStakingFee(
+  const { earningRate, earningSlippage, expectedOut, stakingFee } = useTaoStakingFee(
     poolInfo,
     currentValue,
     decimals,
@@ -272,7 +273,8 @@ export const Unbond = ({
           label={'Expected TAO to receive'}
           loading={taoSubmitLoading}
           suffix={bondedAsset?.symbol || ''}
-          value={BigNumber(currentValue).multipliedBy(earningRate)}
+          // The chain's simulation, fee and price impact taken off; the amount at spot when it has none
+          value={expectedOut ?? BigNumber(currentValue).multipliedBy(earningRate)}
           unitColor={theme['gray-5']}
           decimalColor={theme['gray-5']}
           intColor={theme['gray-5']}
@@ -300,6 +302,7 @@ export const Unbond = ({
     bondedAsset?.symbol,
     currentValue,
     earningRate,
+    expectedOut,
     taoSubmitLoading,
     theme,
     poolInfo.metadata?.subnetData?.subnetSymbol,
@@ -458,6 +461,13 @@ export const Unbond = ({
 
     const { from, value, fastLeave: _fastLeave } = getValues();
 
+    // What the unstake returns in TAO, so the confirmation can warn when the network fee is not less
+    const unstaked = new BigN(value);
+    const expectedTao =
+      !isBittensor || (isSubnetStaking && earningRate <= 0)
+        ? undefined
+        : (isSubnetStaking ? unstaked.multipliedBy(earningRate) : unstaked).toFixed(0);
+
     const request: RequestYieldLeave = {
       address: from,
       amount: value,
@@ -466,6 +476,9 @@ export const Unbond = ({
       poolInfo: poolInfo,
       slippage: maxSlippage.slippage.toNumber(),
       stakingFee: stakingFee,
+      expectedTao,
+      // Max: what accrues before the block goes too, rather than leaving it behind below the nominator minimum
+      unstakeAll: isBittensor ? new BigN(value).gte(bondedValue) : undefined,
     };
 
     if (mustChooseValidator) {
@@ -491,6 +504,10 @@ export const Unbond = ({
     poolInfo,
     maxSlippage.slippage,
     stakingFee,
+    isBittensor,
+    isSubnetStaking,
+    earningRate,
+    bondedValue,
     mustChooseValidator,
     currentValidator,
     onSuccess,

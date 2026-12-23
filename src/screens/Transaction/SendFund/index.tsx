@@ -35,6 +35,7 @@ import { RootState } from 'stores/index';
 import {
   approveSpending,
   cancelSubscription,
+  getAlphaLockedToMove,
   getOptimalTransferProcess,
   getTokensCanPayFee,
   isTonBounceableAddress,
@@ -254,6 +255,27 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
     isUnsupportedMultisigCrossChain ? 'danger' : 'normal',
   );
   const [loading, setLoading] = useState(false);
+  // One transfer at a time. The path from the tap to makeTransfer awaits several times (the
+  // multisig pre-check, form and recipient validation, getAlphaLockedToMove), and a second tap
+  // inside any of those waits would queue a second, identical transaction. The ref, not
+  // `loading`, is the guard: callbacks running past an await hold a stale `loading`.
+  const submittingRef = useRef(false);
+
+  const lockSubmit = useCallback((): boolean => {
+    if (submittingRef.current) {
+      return false;
+    }
+
+    submittingRef.current = true;
+    setLoading(true);
+
+    return true;
+  }, []);
+
+  const releaseSubmit = useCallback(() => {
+    submittingRef.current = false;
+    setLoading(false);
+  }, []);
   const [isTransferAll, setIsTransferAll] = useState(false);
   const [isTransferBounceable, setTransferBounceable] = useState(false);
   const [, update] = useState({});
@@ -709,7 +731,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
       const account = findAccountByAddress(accounts, _from);
 
       if (!account) {
-        setLoading(false);
+        releaseSubmit();
         hideAll();
         show("Can't find account", { type: 'danger' });
 
@@ -721,7 +743,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
       if (chain === destChain) {
         if (account.signMode === AccountSignMode.GENERIC_LEDGER && account.chainType === AccountChainType.ETHEREUM) {
           if (!_isTokenTransferredByEvm(chainAsset)) {
-            setLoading(false);
+            releaseSubmit();
             hideAll();
             show('Ledger does not support transfer for this token', { type: 'warning' });
 
@@ -732,7 +754,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
 
       return false;
     },
-    [accounts, assetRegistry, hideAll, show],
+    [accounts, assetRegistry, hideAll, releaseSubmit, show],
   );
 
   const handleBasicSubmit = useCallback(
@@ -921,7 +943,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
             onError(e as Error);
           })
           .finally(() => {
-            setLoading(false);
+            releaseSubmit();
           });
       }, 300);
     },
@@ -933,6 +955,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
       onSuccess,
       processState.currentStep,
       processState.steps,
+      releaseSubmit,
     ],
   );
 
@@ -977,8 +1000,15 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
       Keyboard.dismiss();
 
       let checkTransferAll = false;
+      let checkLockedAlpha = false;
 
-      const _doSubmit = () => {
+      // A throw on the way to doSubmit must not leave the button locked
+      const onSubmitFailed = (error: unknown) => {
+        console.error(error);
+        releaseSubmit();
+      };
+
+      const _doSubmit = async () => {
         if (chainValue !== destChainValue) {
           const originChainInfo = chainInfoMap[chainValue];
           const destChainInfo = chainInfoMap[destChainValue];
@@ -1001,7 +1031,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
                 confirmModal.hideConfirmModal();
               },
               onCancelModal: () => {
-                setLoading(false);
+                releaseSubmit();
                 confirmModal.hideConfirmModal();
               },
             });
@@ -1023,10 +1053,48 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
               onCompleteModal: () => {
                 checkTransferAll = true;
                 confirmModal.hideConfirmModal();
-                _doSubmit();
+                _doSubmit().catch(onSubmitFailed);
               },
               onCancelModal: () => {
-                setLoading(false);
+                releaseSubmit();
+                confirmModal.hideConfirmModal();
+              },
+            });
+
+            return;
+          }
+        }
+
+        // Conviction-locked alpha beyond the unlocked part goes along and stays locked for the recipient: ask first
+        if (netuid && values.toValidator && values.chain === values.destChain && !checkLockedAlpha) {
+          const { lockedToMove } = await getAlphaLockedToMove({
+            from: values.from,
+            to: values.to,
+            tokenSlug: values.asset,
+            value: values.value,
+            netuid,
+            toValidator: values.toValidator,
+          }).catch(() => ({ lockedToMove: '0' }));
+
+          if (new BigN(lockedToMove).gt(0)) {
+            confirmModal.setConfirmModal({
+              visible: true,
+              title: i18n.warningTitle.payAttention,
+              message: i18n.formatString(
+                i18n.bittensor.lockedAlphaMoves,
+                formatBalance(lockedToMove, decimals),
+                assetInfo?.symbol || '',
+              ) as string,
+              completeBtnTitle: i18n.buttonTitles.continue,
+              cancelBtnTitle: i18n.buttonTitles.cancel,
+              customIcon: <PageIcon icon={WarningIcon} color={theme.colorWarning} />,
+              onCompleteModal: () => {
+                checkLockedAlpha = true;
+                confirmModal.hideConfirmModal();
+                _doSubmit().catch(onSubmitFailed);
+              },
+              onCancelModal: () => {
+                releaseSubmit();
                 confirmModal.hideConfirmModal();
               },
             });
@@ -1038,9 +1106,21 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
         doSubmit(values);
       };
 
-      _doSubmit();
+      _doSubmit().catch(onSubmitFailed);
     },
-    [chainValue, destChainValue, assetInfo, isTransferAll, chainInfoMap, confirmModal, theme.colorWarning, doSubmit],
+    [
+      chainValue,
+      destChainValue,
+      assetInfo,
+      isTransferAll,
+      chainInfoMap,
+      confirmModal,
+      theme.colorWarning,
+      doSubmit,
+      netuid,
+      decimals,
+      releaseSubmit,
+    ],
   );
 
   const onPressNextStep = useCallback(async () => {
@@ -1109,6 +1189,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
       const recipientError = await validateRecipient(values.to, values);
 
       if (recipientError) {
+        releaseSubmit();
         setViewStep(1);
         setError('to', {
           type: 'validate',
@@ -1120,13 +1201,20 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
 
       setTimeout(() => {
         if (currentConfirmations && currentConfirmations.length) {
+          // This modal also closes from the backdrop or the back button, which call no handler of
+          // ours, so it must not hold the lock. It covers the button while open; OK takes the lock
+          // again.
+          releaseSubmit();
           globalAppModalContext.setGlobalModal({
             visible: true,
             title: currentConfirmations[0].name,
             message: currentConfirmations[0].content,
             type: 'confirmation',
             externalButtons: renderConfirmationButtons(globalAppModalContext.hideGlobalModal, () => {
-              onSubmit(values);
+              if (lockSubmit()) {
+                onSubmit(values);
+              }
+
               globalAppModalContext.hideGlobalModal();
             }),
           });
@@ -1135,8 +1223,28 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
         }
       }, 100);
     },
-    [currentConfirmations, globalAppModalContext, onSubmit, renderConfirmationButtons, setError, validateRecipient],
+    [
+      currentConfirmations,
+      globalAppModalContext,
+      lockSubmit,
+      onSubmit,
+      releaseSubmit,
+      renderConfirmationButtons,
+      setError,
+      validateRecipient,
+    ],
   );
+
+  const onPressTransfer = useCallback(() => {
+    if (!lockSubmit()) {
+      return;
+    }
+
+    handleSubmit(onPressSubmit, releaseSubmit)().catch((error: unknown) => {
+      console.error(error);
+      releaseSubmit();
+    });
+  }, [handleSubmit, lockSubmit, onPressSubmit, releaseSubmit]);
 
   const isNextButtonDisable = (() => {
     return (
@@ -1328,11 +1436,20 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
         .catch(e => {
           console.error('Error in subscribeMaxTransfer:', e);
 
+          // A request that has since been replaced says nothing about the current inputs.
+          if (cancel) {
+            return;
+          }
+
           setTransferInfo(undefined);
           validate();
         })
         .finally(() => {
-          setIsFetchingInfo(false);
+          // Same here: clearing the flag for a replaced request would mark the fee info as loaded
+          // while the current one is still pending, and let submit through with the old fee.
+          if (!cancel) {
+            setIsFetchingInfo(false);
+          }
         });
     }
 
@@ -1790,7 +1907,7 @@ const Component = ({ sendFundSlug, scanRecipient }: Props) => {
                     // disabled button reads as broken. Spin it for the wait instead.
                     loading={loading || (isMultisigAccount && (isFetchingInfo || isFetchingListFeeToken))}
                     type={isTransferAll ? 'warning' : undefined}
-                    onPress={checkAction(handleSubmit(onPressSubmit), extrinsicType)}
+                    onPress={checkAction(onPressTransfer, extrinsicType)}
                     icon={getButtonIcon(PaperPlaneTiltIcon)}>
                     {isTransferAll ? i18n.buttonTitles.transferAll : i18n.buttonTitles.transfer}
                   </Button>

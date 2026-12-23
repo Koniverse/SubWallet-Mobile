@@ -13,7 +13,14 @@ import { SigningRequest } from '@subwallet/extension-base/background/types';
 import { SWTransactionResult } from '@subwallet/extension-base/services/transaction-service/types';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from 'routes/index';
-import { BitcoinSignArea, EvmSignArea, SubstrateSignArea, TonSignArea, WrappedTransactionInfoArea } from '../../parts';
+import {
+  BitcoinSignArea,
+  BittensorStakingFeeArea,
+  EvmSignArea,
+  SubstrateSignArea,
+  TonSignArea,
+  WrappedTransactionInfoArea,
+} from '../../parts';
 import { ConfirmationExtraContentContext } from 'components/common/Confirmation';
 import {
   JoinPoolTransactionConfirmation,
@@ -180,12 +187,16 @@ export const TransactionConfirmation = (props: Props) => {
   // Rendered through the context so it lands *inside* the variant's ConfirmationContent,
   // right below the transaction details, the way the extension lays it out. As a plain
   // sibling it would be pushed to the bottom of the screen, above the sign buttons.
+  // The Bittensor fee note comes last, under the signer a proxy or a multisig adds
   const wrappedTransactionArea = useMemo(() => {
-    if (!_transaction.wrappingStatus) {
-      return null;
-    }
-
-    return <WrappedTransactionInfoArea setDisable={setIsDisabledSubstrateApprove} transaction={_transaction} />;
+    return (
+      <>
+        {!!_transaction.wrappingStatus && (
+          <WrappedTransactionInfoArea setDisable={setIsDisabledSubstrateApprove} transaction={_transaction} />
+        )}
+        <BittensorStakingFeeArea transaction={_transaction} />
+      </>
+    );
   }, [_transaction]);
 
   return (

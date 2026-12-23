@@ -82,6 +82,8 @@ export type AppStateSlice = {
   isLocked: boolean;
   isDisplayConfirmation: boolean;
   isDisplayMktCampaign: boolean;
+  /** The runner's UI settings have arrived in this session. Never persisted. */
+  isUiSettingsLoaded: boolean;
 };
 
 export type AppVersionSlice = {

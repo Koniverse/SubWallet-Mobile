@@ -1395,7 +1395,13 @@
   },
   "notification": {
     "markAsRead": "Mark as read",
-    "markAsUnread": "Mark as unread"
+    "markAsUnread": "Mark as unread",
+    "multisigTxApprovedTitle": "Multisig transaction approved",
+    "multisigTxApprovedContent": "You’ve already approved this multisig transaction. It’s now waiting for approval from other signatories",
+    "multisigTxNoLongerPendingTitle": "Transaction no longer pending",
+    "multisigTxNoLongerPendingContent": "This multisig transaction has already been executed or cancelled. No further action is needed",
+    "multisigTxStatusUnavailable": "Не удалось загрузить статус транзакции. Попробуйте ещё раз",
+    "enableNetworkToViewMultisigTx": "{0} network is currently disabled. Enable the network and then re-click the notification to view the multisig transaction"
   },
   "toast": {
     "canOnlyChooseOneDapp": "You can only choose {0} dApp",
@@ -1559,5 +1565,22 @@
     "networkFee": "Network fee",
     "addProxyTransaction": "Add proxy transaction",
     "removeProxyTransaction": "Remove proxy transaction"
+  },
+  "bittensor": {
+    "upTo": "До",
+    "minimumToMove": "Минимум для переноса",
+    "aprInAlpha": "{0}% APR в {1}",
+    "aprInTao": "{0}% APR в TAO, без учёта комиссии за получение",
+    "immediately": "Сразу",
+    "subnetRewardsCompound": "Автоматически добавляются к стейку каждую эпоху",
+    "receiveNotMoreThanFeeWarning": "Этот вывод вернёт около {0} {1} — не больше сетевой комиссии {2} {1}",
+    "claimOneValidatorTitle": "Награды получаются по одному валидатору",
+    "claimOneValidatorDescription": "Ваши награды распределены между валидаторами ({0}) — больше, чем может обработать одно получение, — поэтому они получаются по одному валидатору. Это получение заберёт {1} {2} у валидатора с наибольшей выплатой; оставшиеся {3} {2} можно получить следующими запросами, каждый со своей сетевой комиссией",
+    "lockedAlphaMoves": "{0} {1} из этой суммы заблокированы: получатель получит их по-прежнему заблокированными",
+    "bittensorQuoteMovedWarning": "Цена изменилась после котировки: этот обмен сейчас вернёт около {0} {1} — меньше {2} {1}, которые допускает котировка с вашим проскальзыванием. Продолжить?",
+    "taoStakingFee": "TAO staking fee",
+    "taoStakingFeeDeductedInfo": "A staking fee of {0} TAO will be deducted from your stake once the transaction is complete",
+    "taoUnstakingFee": "TAO unstaking fee",
+    "taoUnstakingFeeDeductedInfo": "An unstaking fee of {0} TAO will be deducted from your unstaked amount once the transaction is complete"
   }
 }

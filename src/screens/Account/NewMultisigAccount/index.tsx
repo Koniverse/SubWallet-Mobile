@@ -112,6 +112,13 @@ export const NewMultisigAccount = () => {
     Keyboard.dismiss();
   }, [accounts, signerAddress]);
 
+  // The signer list opens without focusing its search, so the keyboard of a field focused here would stay up
+  // over the list and its buttons: the ScrollView lets taps through without blurring the field.
+  const onOpenSignerModal = useCallback(() => {
+    Keyboard.dismiss();
+    setSignerModalVisible(true);
+  }, []);
+
   const onConfirmSelectSigners = useCallback((selectedItems: SignerData[]) => {
     setSigners(prev => {
       const existingAddresses = prev.map(s => s.address);
@@ -246,7 +253,7 @@ export const NewMultisigAccount = () => {
                         type={'ghost'}
                         size={'xs'}
                         icon={<Icon phosphorIcon={BookIcon} size={'sm'} iconColor={theme['gray-5']} />}
-                        onPress={() => setSignerModalVisible(true)}
+                        onPress={onOpenSignerModal}
                       />
                     </View>
                   </>

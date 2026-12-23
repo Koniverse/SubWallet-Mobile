@@ -1,20 +1,52 @@
 import { ConfirmationContent } from 'components/common/Confirmation';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { CommonTransactionInfo } from 'components/common/Confirmation/CommonTransactionInfo';
 import { BaseTransactionConfirmationProps } from 'screens/Confirmations/variants/Transaction/variants/Base';
-import { RequestUnbondingSubmit } from '@subwallet/extension-base/background/KoniTypes';
+import { NotificationType, RequestUnbondingSubmit } from '@subwallet/extension-base/background/KoniTypes';
+import { SubnetYieldLeaveParams } from '@subwallet/extension-base/types';
 import useGetNativeTokenBasicInfo from 'hooks/useGetNativeTokenBasicInfo';
 import MetaInfo from 'components/MetaInfo';
 import i18n from 'utils/i18n/i18n';
-import AlertBox from 'components/design-system-ui/alert-box/simple';
+import { useBuildAlertModalInfo } from 'hooks/modal/useAlertModal';
+import { formatBalance } from 'utils/number';
+import BigN from 'bignumber.js';
 
 type Props = BaseTransactionConfirmationProps;
 
-const UnbondTransactionConfirmation = ({ transaction }: Props) => {
-  const data = transaction.data as RequestUnbondingSubmit;
+const UnbondTransactionConfirmation = ({ closeAlert, openAlert, transaction }: Props) => {
+  const data = transaction.data as RequestUnbondingSubmit & Pick<SubnetYieldLeaveParams, 'expectedTao'>;
   const { decimals, symbol } = useGetNativeTokenBasicInfo(transaction.chain);
   const subnetSymbol = data.poolInfo?.metadata.subnetData?.subnetSymbol;
-  const stakingFee = data.stakingFee;
+  const expectedTao = data.expectedTao;
+  const networkFee = transaction.estimateFee?.value;
+  const buildAlertModalInfo = useBuildAlertModalInfo();
+
+  // A small Bittensor position can return less TAO than the transaction costs
+  useEffect(() => {
+    if (expectedTao === undefined || !networkFee || new BigN(expectedTao).gt(networkFee)) {
+      return;
+    }
+
+    openAlert(
+      buildAlertModalInfo(
+        {
+          title: i18n.warningTitle.payAttention,
+          type: NotificationType.WARNING,
+          content: i18n.formatString(
+            i18n.bittensor.receiveNotMoreThanFeeWarning,
+            formatBalance(expectedTao, decimals),
+            symbol,
+            formatBalance(networkFee, decimals),
+          ) as string,
+          okButton: {
+            text: i18n.buttonTitles.iUnderstand,
+            onPress: closeAlert,
+          },
+        },
+        closeAlert,
+      ),
+    );
+  }, [buildAlertModalInfo, closeAlert, decimals, expectedTao, networkFee, openAlert, symbol]);
 
   return (
     <ConfirmationContent isFullHeight isTransaction transaction={transaction}>
@@ -37,14 +69,6 @@ const UnbondTransactionConfirmation = ({ transaction }: Props) => {
           />
         )}
       </MetaInfo>
-
-      {!!stakingFee && (
-        <AlertBox
-          title={'TAO unstaking fee'}
-          description={`An unstaking fee of ${stakingFee} TAO will be deducted from your unstaked amount once the transaction is complete`}
-          type={'info'}
-        />
-      )}
     </ConfirmationContent>
   );
 };

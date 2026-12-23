@@ -37,6 +37,8 @@ import usePreCheckAction from 'hooks/account/usePreCheckAction';
 import { AccountAddressItemType } from 'types/account';
 import { getReformatedAddressRelatedToChain } from 'utils/account';
 import { isSameAddress, reformatAddress } from '@subwallet/extension-base/utils';
+import AlertBox from 'components/design-system-ui/alert-box/simple';
+import { formatBalance } from 'utils/number';
 
 interface ClaimRewardFormValues extends TransactionFormValues {
   bondReward: string;
@@ -280,6 +282,25 @@ const ClaimReward = ({
                   />
                 )}
               </MetaInfo>
+
+              {
+                // Bittensor root: more validators than one claim can settle, so this claim takes the one paying most
+                !!reward?.partialClaim && (
+                  <AlertBox
+                    type={'info'}
+                    title={i18n.bittensor.claimOneValidatorTitle}
+                    description={
+                      i18n.formatString(
+                        i18n.bittensor.claimOneValidatorDescription,
+                        String(reward.partialClaim.remainingValidators + 1),
+                        formatBalance(reward.unclaimedReward || '0', decimals),
+                        symbol,
+                        formatBalance(reward.partialClaim.remainingReward, decimals),
+                      ) as string
+                    }
+                  />
+                )
+              }
 
               {!isHideCheckBox && (
                 <InputCheckBox

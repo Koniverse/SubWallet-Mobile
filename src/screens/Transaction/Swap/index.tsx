@@ -77,7 +77,9 @@ import { AccountChainType, AccountProxy, AccountProxyType, BalanceType, ProcessT
 import { validateRecipientAddress } from 'utils/core/logic-validation/recipientAddress';
 import { ActionType } from '@subwallet/extension-base/core/types';
 import { CHAINFLIP_SLIPPAGE } from 'types/swap';
-import { handleSwapRequestV2, submitProcess } from 'messaging/index';
+import { getBittensorSwapEstimate, getBittensorSwapMax, handleSwapRequestV2, submitProcess } from 'messaging/index';
+import { BittensorSwapMax } from 'types/bittensor';
+import { formatBalance } from 'utils/number';
 import useOneSignProcess from 'hooks/account/useOneSignProcess';
 import { getId } from '@subwallet/extension-base/utils/getId';
 import { SortableTokenItem, sortTokensByBalanceInSelector } from 'utils/sort/token';
@@ -101,6 +103,7 @@ import { LoadingScreen } from 'screens/LoadingScreen';
 import { EmptySwapPairs } from 'screens/Transaction/Swap/EmptySwapPairs';
 import subwalletApiSdk from '@subwallet-monorepos/subwallet-services-sdk';
 import { getAssetDisplayName } from 'utils/chainAndAsset';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface SwapFormValues extends TransactionFormValues {
   fromAmount: string;
@@ -324,6 +327,41 @@ const Component = ({
     fromTokenSlugValue,
   ]);
 
+  // A Bittensor swap spends stake, and only the part on validators that can carry a leg:
+  // Max and 50% use what the background will accept, not the whole stake
+  const [bittensorSwapMax, setBittensorSwapMax] = useState<BittensorSwapMax | undefined>(undefined);
+
+  useEffect(() => {
+    if (!isBittensorStakedSwap || !fromValue || !fromTokenSlugValue) {
+      setBittensorSwapMax(undefined);
+
+      return;
+    }
+
+    let cancel = false;
+
+    getBittensorSwapMax({ address: fromValue, fromTokenSlug: fromTokenSlugValue })
+      .then(result => {
+        !cancel && setBittensorSwapMax(result);
+      })
+      .catch(() => {
+        !cancel && setBittensorSwapMax(undefined);
+      });
+
+    return () => {
+      cancel = true;
+    };
+    // Re-read when the stake behind the balance changes
+  }, [currentFromTokenAvailableBalance?.value, fromTokenSlugValue, fromValue, isBittensorStakedSwap]);
+
+  const swapMaxValue = useMemo(() => {
+    if (isBittensorStakedSwap && bittensorSwapMax) {
+      return bittensorSwapMax.usable;
+    }
+
+    return currentFromTokenAvailableBalance?.value;
+  }, [bittensorSwapMax, currentFromTokenAvailableBalance?.value, isBittensorStakedSwap]);
+
   const accountAddressItems = useMemo(() => {
     const chainInfo = chainValue ? chainInfoMap[chainValue] : undefined;
 
@@ -523,8 +561,8 @@ const Component = ({
       const asset = assetRegistryMap[feeItem.tokenSlug];
 
       if (asset) {
-        const { decimals, priceId } = asset;
-        const price = priceMap[priceId || ''] || 0;
+        const { decimals } = asset;
+        const price = priceMap[getAssetPriceId(asset)] || 0;
 
         totalBalance = totalBalance.plus(new BigN(feeItem.amount).div(BN_TEN.pow(decimals || 0)).multipliedBy(price));
       }
@@ -656,27 +694,28 @@ const Component = ({
   );
 
   const onPressMaxAmountButton = useCallback(() => {
-    if (!currentFromTokenAvailableBalance) {
+    if (!currentFromTokenAvailableBalance || !swapMaxValue) {
       return;
     }
 
+    // A Bittensor swap spends stake, not the fee balance, so no headroom for the fee is needed
     const result = isBittensorStakedSwap
-      ? currentFromTokenAvailableBalance.value
-      : new BigN(currentFromTokenAvailableBalance.value).multipliedBy(92).dividedToIntegerBy(100).toFixed();
+      ? swapMaxValue
+      : new BigN(swapMaxValue).multipliedBy(92).dividedToIntegerBy(100).toFixed();
     onChangeAmount(result);
     setSwapFromFieldRenderKey(`SwapFromField-${Date.now()}`);
-  }, [currentFromTokenAvailableBalance, isBittensorStakedSwap, onChangeAmount]);
+  }, [currentFromTokenAvailableBalance, isBittensorStakedSwap, onChangeAmount, swapMaxValue]);
 
   const onPressHaftAmountButton = useCallback(() => {
-    if (!currentFromTokenAvailableBalance) {
+    if (!currentFromTokenAvailableBalance || !swapMaxValue) {
       return;
     }
 
-    const result = new BigN(currentFromTokenAvailableBalance.value).dividedToIntegerBy(2).toFixed();
+    const result = new BigN(swapMaxValue).dividedToIntegerBy(2).toFixed();
 
     onChangeAmount(result);
     setSwapFromFieldRenderKey(`SwapFromField-${Date.now()}`);
-  }, [currentFromTokenAvailableBalance, onChangeAmount]);
+  }, [currentFromTokenAvailableBalance, onChangeAmount, swapMaxValue]);
 
   const reValidateField = useCallback((name: string) => trigger(name), [trigger]);
 
@@ -861,31 +900,91 @@ const Component = ({
         }, 300);
       };
 
-      if (currentQuote.isLowLiquidity) {
-        const metadata = currentQuote.metadata as KyberSwapQuoteMetadata;
-        const isHighPriceImpact = metadata?.priceImpact;
+      const confirmLowLiquidity = () => {
+        if (currentQuote.isLowLiquidity) {
+          const metadata = currentQuote.metadata as KyberSwapQuoteMetadata;
+          const isHighPriceImpact = metadata?.priceImpact;
 
-        confirmModal.setConfirmModal({
-          visible: true,
-          title: isHighPriceImpact ? 'High price impact!' : 'Pay attention!',
-          message:
-            isHighPriceImpact && metadata.priceImpact
-              ? `Swapping this amount will result in a -${metadata.priceImpact}% price impact, and you will receive less than expected. Lower amount and try again, or continue at your own risk`
-              : 'Low liquidity. Swap is available but not recommended as swap rate is unfavorable',
-          completeBtnTitle: 'Continue',
-          cancelBtnTitle: 'Cancel',
-          onCompleteModal: () => {
-            confirmModal.hideConfirmModal();
-            transactionBlockProcess();
-          },
-          onCancelModal: () => {
-            confirmModal.hideConfirmModal();
-          },
-          customIcon: <PageIcon icon={WarningIcon} color={theme.colorWarning} />,
-        });
-      } else {
-        transactionBlockProcess();
+          confirmModal.setConfirmModal({
+            visible: true,
+            title: isHighPriceImpact ? 'High price impact!' : 'Pay attention!',
+            message:
+              isHighPriceImpact && metadata.priceImpact
+                ? `Swapping this amount will result in a -${metadata.priceImpact}% price impact, and you will receive less than expected. Lower amount and try again, or continue at your own risk`
+                : 'Low liquidity. Swap is available but not recommended as swap rate is unfavorable',
+            completeBtnTitle: 'Continue',
+            cancelBtnTitle: 'Cancel',
+            onCompleteModal: () => {
+              confirmModal.hideConfirmModal();
+              transactionBlockProcess();
+            },
+            onCancelModal: () => {
+              confirmModal.hideConfirmModal();
+            },
+            customIcon: <PageIcon icon={WarningIcon} color={theme.colorWarning} />,
+          });
+        } else {
+          transactionBlockProcess();
+        }
+      };
+
+      // Bittensor: the on-chain limit follows the chain, so a quote that overstates the return would go through at
+      // the real price; ask first when the chain returns less than the quote allows with the slippage
+      if (!isBittensorStakedSwap) {
+        confirmLowLiquidity();
+
+        return;
       }
+
+      setSubmitLoading(true);
+
+      getBittensorSwapEstimate({
+        fromTokenSlug: currentQuote.pair.from,
+        toTokenSlug: currentQuote.pair.to,
+        fromAmount: currentQuote.fromAmount,
+      })
+        .then(({ toAmount }) => {
+          // Before the alert or the submit, which sets it again
+          setSubmitLoading(false);
+
+          const minimum = new BigN(currentQuote.toAmount).multipliedBy(1 - slippage).integerValue(BigN.ROUND_DOWN);
+
+          if (new BigN(toAmount).gte(minimum)) {
+            confirmLowLiquidity();
+
+            return;
+          }
+
+          const toDecimals = toAssetInfo?.decimals || 0;
+          const toSymbol = toAssetInfo?.symbol || '';
+
+          confirmModal.setConfirmModal({
+            visible: true,
+            title: i18n.warningTitle.payAttention,
+            message: i18n.formatString(
+              i18n.bittensor.bittensorQuoteMovedWarning,
+              formatBalance(toAmount, toDecimals),
+              toSymbol,
+              formatBalance(minimum, toDecimals),
+            ) as string,
+            completeBtnTitle: i18n.buttonTitles.continue,
+            cancelBtnTitle: i18n.buttonTitles.cancel,
+            onCompleteModal: () => {
+              // hideConfirmModal keeps a modal reopened right after it, so the low-liquidity one can follow
+              confirmModal.hideConfirmModal();
+              confirmLowLiquidity();
+            },
+            onCancelModal: () => {
+              confirmModal.hideConfirmModal();
+            },
+            customIcon: <PageIcon icon={WarningIcon} color={theme.colorWarning} />,
+          });
+        })
+        // Without the chain's simulation, as before
+        .catch(() => {
+          setSubmitLoading(false);
+          confirmLowLiquidity();
+        });
     },
     [
       accounts,
@@ -897,6 +996,7 @@ const Component = ({
       currentOptimalSwapPath,
       currentQuote,
       hideAll,
+      isBittensorStakedSwap,
       isChainConnected,
       notifyNoQuote,
       onError,
@@ -910,6 +1010,8 @@ const Component = ({
       swapError,
       theme.colorWarning,
       targetAccountProxy.accountType,
+      toAssetInfo?.decimals,
+      toAssetInfo?.symbol,
     ],
   );
 

@@ -11,6 +11,7 @@ import { SwapTransactionBlock } from 'components/Swap/SwapTransactionBlock';
 import { _getAssetOriginChain, _getChainName } from '@subwallet/extension-base/services/chain-service/utils';
 import { HistoryStatusMap, TxTypeNameMap } from 'screens/Home/History/shared';
 import AlertBox from 'components/design-system-ui/alert-box/simple';
+import { getAssetPriceId } from 'utils/bittensor';
 
 interface Props {
   data: TransactionHistoryDisplayItem;
@@ -30,8 +31,8 @@ export const SwapLayout = ({ data }: Props) => {
       const asset = assetRegistryMap[feeItem.tokenSlug];
 
       if (asset) {
-        const { decimals, priceId } = asset;
-        const price = priceMap[priceId || ''] || 0;
+        const { decimals } = asset;
+        const price = priceMap[getAssetPriceId(asset)] || 0;
 
         totalBalance = totalBalance.plus(new BigN(feeItem.amount).div(BN_TEN.pow(decimals || 0)).multipliedBy(price));
       }

@@ -6,7 +6,6 @@ import { RequestBondingSubmit, StakingType } from '@subwallet/extension-base/bac
 import useGetNativeTokenBasicInfo from 'hooks/useGetNativeTokenBasicInfo';
 import MetaInfo from 'components/MetaInfo';
 import i18n from 'utils/i18n/i18n';
-import AlertBox from 'components/design-system-ui/alert-box/simple';
 import { getValidatorLabel } from '@subwallet/extension-base/koni/api/staking/bonding/utils';
 import useGetChainPrefixBySlug from 'hooks/chain/useGetChainPrefixBySlug';
 
@@ -22,7 +21,6 @@ const BondTransactionConfirmation = ({ transaction }: Props) => {
   const { decimals, symbol } = useGetNativeTokenBasicInfo(transaction.chain);
   const addressList = data.selectedValidators.map(validator => validator.address);
 
-  const stakingFee = data.subnetData?.stakingFee;
 
   return (
     <ConfirmationContent isFullHeight isTransaction transaction={transaction}>
@@ -47,14 +45,6 @@ const BondTransactionConfirmation = ({ transaction }: Props) => {
           />
         )}
       </MetaInfo>
-
-      {!!stakingFee && (
-        <AlertBox
-          title={'TAO unstaking fee'}
-          description={`A staking fee of ${stakingFee} TAO will be deducted from your stake once the transaction is complete`}
-          type={'info'}
-        />
-      )}
     </ConfirmationContent>
   );
 };

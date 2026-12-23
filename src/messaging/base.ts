@@ -139,7 +139,10 @@ export const listenMessage = (
   if (data.subscription) {
     (handler.subscriber as Function)(data.subscription);
   } else if (data.error) {
-    handler.reject(new WebviewResponseError(data.error));
+    // The runner forwards the background's errorCode and errorData with the message (not typed in extension-base 1.3.91-2)
+    const { errorCode, errorData } = data as Message['data'] & { errorCode?: number; errorData?: unknown };
+
+    handler.reject(new WebviewResponseError(data.error, errorCode, errorData));
   } else {
     handler.resolve(data.response);
   }

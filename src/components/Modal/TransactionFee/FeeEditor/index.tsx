@@ -10,7 +10,6 @@ import { PencilSimpleLineIcon } from 'phosphor-react-native';
 import { _SUPPORT_TOKEN_PAY_FEE_GROUP, isChainSupportTokenPayFee } from '@subwallet/extension-base/constants';
 import {
   _getAssetDecimals,
-  _getAssetPriceId,
   _getAssetSymbol,
   _isNativeTokenBySlug,
 } from '@subwallet/extension-base/services/chain-service/utils';
@@ -24,6 +23,7 @@ import { FontMedium } from 'styles/sharedStyles';
 import Tooltip from 'react-native-walkthrough-tooltip';
 import { FeeEditorModal } from 'components/Modal/TransactionFee/FeeEditor/FeeEditorModal';
 import { ThemeTypes } from 'styles/themes';
+import { getAssetPriceId } from 'utils/bittensor';
 
 export type RenderFieldNodeParams = {
   isLoading: boolean;
@@ -102,16 +102,16 @@ const FeeEditor = ({
   })();
 
   const decimals = _getAssetDecimals(tokenAsset);
-  const priceId = _getAssetPriceId(tokenAsset);
+  const priceId = getAssetPriceId(tokenAsset);
   const priceValue = priceMap[priceId] || 0;
   const symbol = _getAssetSymbol(tokenAsset);
-  const priceNativeId = _getAssetPriceId(nativeAsset);
+  const priceNativeId = getAssetPriceId(nativeAsset);
   const priceNativeValue = priceMap[priceNativeId] || 0;
   const nativeTokenSymbol = _getAssetSymbol(nativeAsset);
   const nativeTokenDecimals = _getAssetDecimals(nativeAsset);
   const transferTokenSymbol = _getAssetSymbol(transferTokenAsset);
   const transferTokenDecimals = _getAssetDecimals(transferTokenAsset);
-  const transferTokenPriceValue = priceMap[_getAssetPriceId(transferTokenAsset)] || 0;
+  const transferTokenPriceValue = priceMap[getAssetPriceId(transferTokenAsset)] || 0;
 
   const feeValue = useMemo(() => {
     return BN_ZERO;

@@ -241,7 +241,7 @@ export const App = () => {
   const { getBrowserConfig } = useGetBrowserConfig();
   const { getAppInstructionData } = useGetAppInstructionData(language); // data for app instruction, will replace getEarningStaticData
   const [needUpdateChrome, setNeedUpdateChrome] = useState<boolean>(false);
-  const { isUpdateComplete, setUpdateComplete, isReady: isWebRunnerReady } = useContext(WebRunnerContext);
+  const { isUpdateComplete, setUpdateComplete, isReady: isWebRunnerReady, restoreFailed } = useContext(WebRunnerContext);
   const hasHiddenSplash = useRef(false);
   const hasBeenAppReady = useRef(false);
   const [initDone, setInitDone] = useState(false);
@@ -360,12 +360,12 @@ export const App = () => {
   }, [isAppReady]);
 
   useEffect(() => {
-    if (isStartupStuck && !hasHiddenSplash.current) {
+    if ((isStartupStuck || restoreFailed) && !hasHiddenSplash.current) {
       hasHiddenSplash.current = true;
 
       BootSplash.hide({ fade: true }).catch(() => {});
     }
-  }, [isStartupStuck]);
+  }, [isStartupStuck, restoreFailed]);
 
   const onPressUpdateWebView = () => {
     Linking.canOpenURL('market://details?id=com.google.android.webview').then(() =>
@@ -413,7 +413,22 @@ export const App = () => {
           </View>
         )}
         {!isAppReady && (
-          <View style={styles.layerScreenStyle}>{isStartupStuck ? <StartupRecovery /> : <LoadingScreen />}</View>
+          <View style={styles.layerScreenStyle}>
+            {isStartupStuck || restoreFailed ? (
+              <StartupRecovery
+                restoreFailed={restoreFailed}
+                readiness={{
+                  crypto: isCryptoReady,
+                  i18n: isI18nReady,
+                  runner: !!isWebRunnerReady,
+                  accounts: isAccountReady,
+                  init: initDone,
+                }}
+              />
+            ) : (
+              <LoadingScreen />
+            )}
+          </View>
         )}
         {needUpdateChrome && (
           <View style={{ width: deviceWidth, height: deviceHeight, justifyContent: 'flex-end' }}>

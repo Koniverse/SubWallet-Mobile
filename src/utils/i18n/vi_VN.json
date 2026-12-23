@@ -1396,7 +1396,13 @@
   },
   "notification": {
     "markAsRead": "Mark as read",
-    "markAsUnread": "Mark as unread"
+    "markAsUnread": "Mark as unread",
+    "multisigTxApprovedTitle": "Multisig transaction approved",
+    "multisigTxApprovedContent": "You’ve already approved this multisig transaction. It’s now waiting for approval from other signatories",
+    "multisigTxNoLongerPendingTitle": "Transaction no longer pending",
+    "multisigTxNoLongerPendingContent": "This multisig transaction has already been executed or cancelled. No further action is needed",
+    "multisigTxStatusUnavailable": "Chưa tải được trạng thái giao dịch. Vui lòng thử lại",
+    "enableNetworkToViewMultisigTx": "{0} network is currently disabled. Enable the network and then re-click the notification to view the multisig transaction"
   },
   "toast": {
     "canOnlyChooseOneDapp": "You can only choose {0} dApp",
@@ -1560,5 +1566,22 @@
     "networkFee": "Network fee",
     "addProxyTransaction": "Add proxy transaction",
     "removeProxyTransaction": "Remove proxy transaction"
+  },
+  "bittensor": {
+    "upTo": "Lên đến",
+    "minimumToMove": "Tối thiểu để chuyển",
+    "aprInAlpha": "{0}% APR tính bằng {1}",
+    "aprInTao": "{0}% APR tính bằng TAO, chưa trừ phí claim",
+    "immediately": "Ngay lập tức",
+    "subnetRewardsCompound": "Tự động cộng vào stake sau mỗi epoch",
+    "receiveNotMoreThanFeeWarning": "Lệnh unstake này chỉ trả về khoảng {0} {1}, không hơn phí mạng {2} {1}",
+    "claimOneValidatorTitle": "Claim lần lượt từng validator",
+    "claimOneValidatorDescription": "Phần thưởng của bạn nằm ở {0} validator, nhiều hơn mức một lần claim xử lý được, nên sẽ được claim lần lượt từng validator. Lần claim này nhận {1} {2} từ validator trả nhiều nhất; {3} {2} còn lại dành cho các lần claim tiếp theo, mỗi lần tính phí mạng riêng",
+    "lockedAlphaMoves": "{0} {1} trong số này đang bị khóa: người nhận sẽ nhận phần đó ở trạng thái vẫn khóa",
+    "bittensorQuoteMovedWarning": "Giá đã thay đổi so với báo giá: lệnh swap này giờ chỉ nhận về khoảng {0} {1}, thấp hơn mức {2} {1} mà báo giá cho phép theo slippage của bạn. Vẫn tiếp tục?",
+    "taoStakingFee": "TAO staking fee",
+    "taoStakingFeeDeductedInfo": "A staking fee of {0} TAO will be deducted from your stake once the transaction is complete",
+    "taoUnstakingFee": "TAO unstaking fee",
+    "taoUnstakingFeeDeductedInfo": "An unstaking fee of {0} TAO will be deducted from your unstaked amount once the transaction is complete"
   }
 }

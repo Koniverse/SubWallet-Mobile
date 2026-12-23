@@ -17,6 +17,7 @@ import { getSwapChainsFromPath, getTokenPairFromStep } from '@subwallet/extensio
 import { ProcessType } from '@subwallet/extension-base/types';
 import QuoteRateDisplay from 'components/Swap/QuoteRateDisplay';
 import useGetSwapProcessSteps from 'hooks/transaction/process/useGetSwapProcessSteps';
+import { getAssetPriceId } from 'utils/bittensor';
 
 type Props = BaseProcessConfirmationProps;
 
@@ -43,8 +44,8 @@ export const SwapProcessConfirmation = ({ process }: Props) => {
       const asset = assetRegistryMap[feeItem.tokenSlug];
 
       if (asset) {
-        const { decimals, priceId } = asset;
-        const price = priceMap[priceId || ''] || 0;
+        const { decimals } = asset;
+        const price = priceMap[getAssetPriceId(asset)] || 0;
 
         totalBalance = totalBalance.plus(new BigN(feeItem.amount).div(BN_TEN.pow(decimals || 0)).multipliedBy(price));
       }

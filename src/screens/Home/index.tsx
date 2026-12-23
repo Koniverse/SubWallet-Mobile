@@ -15,7 +15,6 @@ import NFTStackScreen from 'screens/Home/NFT/NFTStackScreen';
 import RequestCreateMasterPasswordModal from 'screens/MasterPassword/RequestCreateMasterPasswordModal';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState } from 'stores/index';
-import { ReduxStatus } from 'stores/types';
 import { ActivityIndicator } from 'components/design-system-ui';
 import { useSubWalletTheme } from 'hooks/useSubWalletTheme';
 import { createDrawerNavigator, DrawerContentComponentProps } from '@react-navigation/drawer';
@@ -290,8 +289,10 @@ export const Home = ({ navigation }: Props) => {
   );
   // Both flags above arrive from the web runner's settings subscription and are simply absent from
   // the slice's initialState, so until that first payload lands they read as undefined - which is
-  // indistinguishable from "the user has never acknowledged the migration".
-  const isSettingsReady = useSelector((state: RootState) => state.settings.reduxStatus === ReduxStatus.READY);
+  // indistinguishable from "the user has never acknowledged the migration". Not the slice's
+  // reduxStatus: the settings slice is persisted, so that is READY from the previous session as soon
+  // as the store rehydrates, and the auth-url and app-settings updates set it too.
+  const isSettingsReady = useSelector((state: RootState) => state.appState.isUiSettingsLoaded);
   const { timeAutoLock } = useSelector((state: RootState) => state.mobileSettings);
   const aliveProcessMap = useSelector((state: RootState) => state.requestState.aliveProcess);
   const { currentRoute } = useSelector((state: RootState) => state.settings);

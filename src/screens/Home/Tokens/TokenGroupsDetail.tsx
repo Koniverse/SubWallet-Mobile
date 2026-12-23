@@ -24,7 +24,6 @@ import useGetBannerByScreen from 'hooks/campaign/useGetBannerByScreen';
 import { AccountChainType, AccountProxy, AccountProxyType } from '@subwallet/extension-base/types';
 import { TON_CHAINS } from '@subwallet/extension-base/services/earning-service/constants';
 import {
-  _getAssetPriceId,
   _getMultiChainAssetPriceId,
 } from '@subwallet/extension-base/services/chain-service/utils';
 import { canShowChart } from 'messaging/index';
@@ -43,6 +42,7 @@ import useGetChainSlugsByCurrentAccountProxy from 'hooks/chain/useGetChainSlugsB
 import { ListRenderItemInfo } from '@shopify/flash-list';
 import useGetChainAndExcludedTokenByCurrentAccountProxy from 'hooks/chain/useGetChainAndExcludedTokenByCurrentAccountProxy';
 import { getAssetDisplayName } from 'utils/chainAndAsset';
+import { getAlphaPriceId, getAssetPriceId } from 'utils/bittensor';
 
 type CurrentSelectToken = {
   symbol: string;
@@ -336,15 +336,19 @@ export const TokenGroupsDetail = ({
     }
 
     if (assetRegistryMap[tokenGroupSlug]) {
-      return _getAssetPriceId(assetRegistryMap[tokenGroupSlug]);
+      return getAssetPriceId(assetRegistryMap[tokenGroupSlug]);
     }
 
     if (multiChainAssetMap[tokenGroupSlug]) {
-      return _getMultiChainAssetPriceId(multiChainAssetMap[tokenGroupSlug]);
+      // A group of alpha copies has no price id of its own: it takes its subnet's
+      return (
+        _getMultiChainAssetPriceId(multiChainAssetMap[tokenGroupSlug]) ||
+        getAlphaPriceId(assetRegistryMap[(tokenGroupMap[tokenGroupSlug] || [])[0]])
+      );
     }
 
     return undefined;
-  }, [assetRegistryMap, multiChainAssetMap, tokenGroupSlug]);
+  }, [assetRegistryMap, multiChainAssetMap, tokenGroupMap, tokenGroupSlug]);
 
   // Not every token CoinGecko prices has chart data, so ask before rendering one.
   useEffect(() => {

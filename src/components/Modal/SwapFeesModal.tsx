@@ -13,6 +13,7 @@ import MetaInfo from 'components/MetaInfo';
 import Tooltip from 'react-native-walkthrough-tooltip';
 import { InfoIcon } from 'phosphor-react-native';
 import { FontSemiBold } from 'styles/sharedStyles';
+import { getAssetPriceId } from 'utils/bittensor';
 
 export interface SwapFeesModalProps {
   currentQuote: SwapQuote;
@@ -107,8 +108,8 @@ const SwapFeesModal: React.FC<Props> = ({
       const asset = assetRegistryMap[feeItem.tokenSlug];
 
       if (asset) {
-        const { decimals, priceId } = asset;
-        const price = priceMap[priceId || ''] || 0;
+        const { decimals } = asset;
+        const price = priceMap[getAssetPriceId(asset)] || 0;
 
         return new BigN(feeItem.amount).div(BN_TEN.pow(decimals || 0)).multipliedBy(price);
       }

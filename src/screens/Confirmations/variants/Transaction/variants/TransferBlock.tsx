@@ -18,12 +18,13 @@ import { _isAcrossChainBridge } from '@subwallet/extension-base/services/balance
 import { isSubstrateCrossChain } from '@subwallet/extension-base/services/balance-service/transfer/xcm/utils';
 import QuoteRateDisplay from 'components/Swap/QuoteRateDisplay';
 import { useSubWalletTheme } from 'hooks/useSubWalletTheme';
-import { _getAssetDecimals, _getAssetPriceId, _getAssetSymbol } from '@subwallet/extension-base/services/chain-service/utils';
+import { _getAssetDecimals, _getAssetSymbol } from '@subwallet/extension-base/services/chain-service/utils';
 import { BN_TEN } from '@subwallet/extension-base/utils';
 import { Number as SwNumber } from 'components/design-system-ui';
 import BigN from 'bignumber.js';
 import { StyleSheet, View } from 'react-native';
 import { ThemeTypes } from 'styles/themes';
+import { getAssetPriceId } from 'utils/bittensor';
 
 type Props = BaseTransactionConfirmationProps;
 
@@ -71,15 +72,15 @@ const TransferBlock: React.FC<Props> = ({ transaction }: Props) => {
     const nativeTokenSlug = `${transaction.chain}-NATIVE-${nativeTokenSymbol}`;
     const nativeTokenInfo = assetRegistryMap[nativeTokenSlug];
 
-    return priceMap[_getAssetPriceId(nativeTokenInfo)] || 0;
+    return priceMap[getAssetPriceId(nativeTokenInfo)] || 0;
   }, [assetRegistryMap, nativeTokenSymbol, priceMap, transaction.chain]);
 
   const transferTokenValue = useMemo(() => {
-    return priceMap[_getAssetPriceId(tokenInfo)] || 0;
+    return priceMap[getAssetPriceId(tokenInfo)] || 0;
   }, [priceMap, tokenInfo]);
 
   const destTransferTokenValue = useMemo(() => {
-    return priceMap[_getAssetPriceId(destTokenInfo)] || 0;
+    return priceMap[getAssetPriceId(destTokenInfo)] || 0;
   }, [destTokenInfo, priceMap]);
 
   const convertedFeeValueToUSD = useMemo(() => {

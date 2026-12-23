@@ -1396,7 +1396,13 @@
   },
   "notification": {
     "markAsRead": "Mark as read",
-    "markAsUnread": "Mark as unread"
+    "markAsUnread": "Mark as unread",
+    "multisigTxApprovedTitle": "Multisig transaction approved",
+    "multisigTxApprovedContent": "You’ve already approved this multisig transaction. It’s now waiting for approval from other signatories",
+    "multisigTxNoLongerPendingTitle": "Transaction no longer pending",
+    "multisigTxNoLongerPendingContent": "This multisig transaction has already been executed or cancelled. No further action is needed",
+    "multisigTxStatusUnavailable": "Unable to load the transaction status. Please try again",
+    "enableNetworkToViewMultisigTx": "{0} network is currently disabled. Enable the network and then re-click the notification to view the multisig transaction"
   },
   "toast": {
     "canOnlyChooseOneDapp": "You can only choose {0} dApp",
@@ -1560,5 +1566,22 @@
     "networkFee": "Network fee",
     "addProxyTransaction": "Add proxy transaction",
     "removeProxyTransaction": "Remove proxy transaction"
+  },
+  "bittensor": {
+    "upTo": "Up to",
+    "minimumToMove": "Minimum to move",
+    "aprInAlpha": "{0}% APR in {1}",
+    "aprInTao": "{0}% APR in TAO, before the claim fee",
+    "immediately": "Immediately",
+    "subnetRewardsCompound": "Auto-compounded into your stake every epoch",
+    "receiveNotMoreThanFeeWarning": "This unstake returns about {0} {1}, no more than its {2} {1} network fee",
+    "claimOneValidatorTitle": "Claimed one validator at a time",
+    "claimOneValidatorDescription": "Your rewards are on {0} validators, more than one claim can settle, so they are claimed one validator at a time. This claim collects {1} {2} from the validator that pays the most; the remaining {3} {2} is left for your next claims, each with its own network fee",
+    "lockedAlphaMoves": "{0} {1} of this amount is locked: the recipient gets it still locked",
+    "bittensorQuoteMovedWarning": "The price has moved since the quote: this swap would now return about {0} {1}, less than the {2} {1} the quote allows with your slippage. Continue anyway?",
+    "taoStakingFee": "TAO staking fee",
+    "taoStakingFeeDeductedInfo": "A staking fee of {0} TAO will be deducted from your stake once the transaction is complete",
+    "taoUnstakingFee": "TAO unstaking fee",
+    "taoUnstakingFeeDeductedInfo": "An unstaking fee of {0} TAO will be deducted from your unstaked amount once the transaction is complete"
   }
 }
