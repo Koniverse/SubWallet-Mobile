@@ -288,6 +288,7 @@ const ClaimReward = ({
                 !!reward?.partialClaim && (
                   <AlertBox
                     type={'info'}
+                    wrapperStyle={{ marginTop: theme.marginSM }}
                     title={i18n.bittensor.claimOneValidatorTitle}
                     description={
                       i18n.formatString(
