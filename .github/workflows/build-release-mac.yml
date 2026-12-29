@@ -187,8 +187,10 @@ jobs:
         restore-keys: |
           ${{ runner.os }}-yarn-
 
-    - uses: actions/setup-java@v1
+    # v1 installs an x64 JDK, which leaves JAVA_HOME invalid on the arm64 macos-15 runner.
+    - uses: actions/setup-java@v4
       with:
+        distribution: 'temurin'
         java-version: '17'
 
     - name: Cache Gradle Wrapper
