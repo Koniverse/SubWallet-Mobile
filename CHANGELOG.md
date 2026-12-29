@@ -1,3 +1,9 @@
+## 1.2.46 (535)
+- Update web-runner, support Bittensor and multisig UI (#2060)
+- Fix startup hanging when the web runner cannot start or local data cannot be restored (#2060)
+- Fix a double tap on Transfer submitting twice (#2060)
+- Update dependencies with known vulnerabilities (#2060)
+
 ## 1.2.45 (534)
 - Fix the unified account migration notice re-opening on every launch (#2057)
 
